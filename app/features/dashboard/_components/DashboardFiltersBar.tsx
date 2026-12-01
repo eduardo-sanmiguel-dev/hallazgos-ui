@@ -4,10 +4,7 @@ import { evidenceStatusColor, STATUS_CANCELLED } from "@shared/constants/semanti
 import type { Dispatch, SetStateAction } from "react";
 import type { Area, MainType } from "@interfaces";
 import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
-import BarChartOutlinedIcon from "@mui/icons-material/BarChartOutlined";
-import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
 import PictureAsPdfOutlinedIcon from "@mui/icons-material/PictureAsPdfOutlined";
-import WhatshotOutlinedIcon from "@mui/icons-material/WhatshotOutlined";
 import {
   Box,
   CircularProgress,
@@ -46,15 +43,10 @@ interface DashboardFiltersBarProps {
   areas: Area[];
   availableMainTypes: MainType[];
   sortedResponsibles: UserOption[];
-  isHeatmapView: boolean;
-  setIsHeatmapView: Dispatch<SetStateAction<boolean>>;
-  setIsHistoricalView: Dispatch<SetStateAction<boolean>>;
   isDownloadingPdfReport: boolean;
   // Hay gráficas en pantalla (sin datos o con error no hay qué exportar).
   canDownloadPdf: boolean;
   handlePlantChange: (event: SelectChangeEvent<string>) => void;
-  handleToggleHeatmapView: () => void;
-  handleBackToInitialCharts: () => void;
   handleGoToHallazgos: () => void;
   handleDownloadDashboardPdf: () => Promise<void>;
 }
@@ -66,14 +58,9 @@ export const DashboardFiltersBar = ({
   areas,
   availableMainTypes,
   sortedResponsibles,
-  isHeatmapView,
-  setIsHeatmapView,
-  setIsHistoricalView,
   isDownloadingPdfReport,
   canDownloadPdf,
   handlePlantChange,
-  handleToggleHeatmapView,
-  handleBackToInitialCharts,
   handleGoToHallazgos,
   handleDownloadDashboardPdf,
 }: DashboardFiltersBarProps) => {
@@ -201,37 +188,6 @@ export const DashboardFiltersBar = ({
                 ) : (
                   <PictureAsPdfOutlinedIcon />
                 )}
-              </IconButton>
-            </Tooltip>
-          )}
-
-          <Tooltip title="Histórico" arrow>
-            <IconButton
-              color="primary"
-              aria-label="Histórico"
-              onClick={() => {
-                setIsHeatmapView(false);
-                setIsHistoricalView(true);
-              }}
-            >
-              <HistoryOutlinedIcon />
-            </IconButton>
-          </Tooltip>
-
-          {!isHeatmapView ? (
-            <Tooltip title="Mapa de calor" arrow>
-              <IconButton
-                color="primary"
-                aria-label="Mapa de calor"
-                onClick={handleToggleHeatmapView}
-              >
-                <WhatshotOutlinedIcon />
-              </IconButton>
-            </Tooltip>
-          ) : (
-            <Tooltip title="Gráficas" arrow>
-              <IconButton color="primary" aria-label="Gráficas" onClick={handleBackToInitialCharts}>
-                <BarChartOutlinedIcon />
               </IconButton>
             </Tooltip>
           )}

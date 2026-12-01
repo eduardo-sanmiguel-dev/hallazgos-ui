@@ -9,6 +9,8 @@ import {
   sessionPlants,
   toast,
   trackPageErrors,
+  viewTransitions,
+  countViewTransitions,
 } from "./support/ui";
 
 // Gemba Walk. Las escrituras se interceptan (captureWrites). Las pantallas
@@ -767,21 +769,56 @@ test.describe("Gemba Walk: consulta", () => {
     expect(errors).toEqual([]);
   });
 
-  test("Regresar va en la cabecera y no se pierde con el fondo", async ({ page }) => {
-    await page.goto("/gemba-walk/schedule");
-    const back = page
-      .locator("header")
-      .filter({ hasText: "Calendario de recorridos" })
-      .getByRole("button", { name: "Regresar" });
-    await expect(back).toBeVisible();
-    // Botón de contorno con el fondo del papel (antes, transparente sobre el
-    // gris de la página).
-    expect(await back.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
-      "rgb(255, 255, 255)",
-    );
+  // Antes: "Ver calendario" en la lista y "Regresar" en el calendario. Ahora
+  // son pestañas; siguen siendo dos rutas (enlaces y acceso por menú).
+  test("recorridos y calendario son pestañas que cambian de ruta con crossfade", async ({
+    page,
+  }) => {
+    const errors = trackPageErrors(page);
+    // React Router inicia la transición al navegar.
+    await countViewTransitions(page);
 
-    await back.click();
+    await page.goto("/gemba-walk");
+    const tabs = page.getByRole("tablist", { name: "Vistas de Gemba Walk" }).getByRole("tab");
+    await expect(tabs).toHaveText([/^Recorridos/, /^Calendario/]);
+    const list = page.getByRole("tab", { name: "Recorridos" });
+    const calendar = page.getByRole("tab", { name: "Calendario" });
+    await expect(list).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel")).toHaveAttribute(
+      "aria-labelledby",
+      "gemba-walk-view-tab-0",
+    );
+    await expect(page.getByRole("button", { name: /Ver calendario|^Calendario$/ })).toHaveCount(0);
+
+    await calendar.click();
+    await expect(page).toHaveURL(/\/gemba-walk\/schedule$/);
+    await expect(page.getByText("Selecciona una planta para ver el calendario")).toBeVisible();
+    await expect(calendar).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tabpanel")).toHaveAttribute(
+      "aria-labelledby",
+      "gemba-walk-view-tab-1",
+    );
+    await expect(page.getByRole("button", { name: "Regresar" })).toHaveCount(0);
+    expect(await viewTransitions(page)).toBe(1);
+
+    await list.click();
     await expect(page).toHaveURL(/\/gemba-walk$/);
+    await expect(list).toHaveAttribute("aria-selected", "true");
+    expect(await viewTransitions(page)).toBe(2);
+    // Atrás del navegador vuelve al calendario (son rutas de verdad).
+    await page.goBack();
+    await expect(page).toHaveURL(/\/gemba-walk\/schedule$/);
+    await expect(calendar).toHaveAttribute("aria-selected", "true");
+    expect(errors).toEqual([]);
+  });
+
+  test("con 'reducir movimiento' las pestañas cambian de ruta sin transición", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await countViewTransitions(page);
+    await page.goto("/gemba-walk/schedule");
+    await page.getByRole("tab", { name: "Recorridos" }).click();
+    await expect(page).toHaveURL(/\/gemba-walk$/);
+    expect(await viewTransitions(page)).toBe(0);
   });
 });
 

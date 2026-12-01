@@ -7,7 +7,7 @@ import { openFilters, sessionPlants } from "./support/ui";
 // Usuarios con reglas especiales por correo (solo HDS, EPP, dashboard
 // restringido) y fallas al consultar permisos. La sesión se simula.
 
-const asUser = async (page: Page, email: string, role = "General") => {
+const asUser = async (page: Page, email: string, role = "General", eppAccess = false) => {
   await mockGet(page, "/users/get-information-current-user", {
     id: 7201,
     name: "E2E Especial",
@@ -16,6 +16,7 @@ const asUser = async (page: Page, email: string, role = "General") => {
     isActive: true,
     manufacturingPlants: [{ id: 1, name: "Planta" }],
     zones: [],
+    eppAccess,
   });
 };
 
@@ -34,7 +35,8 @@ test.describe("Usuarios especiales", () => {
   });
 
   test("el usuario de EPP ve EPP y extintores, no HDS", async ({ page }) => {
-    await asUser(page, "malonso@hadainternational.com");
+    // El API calcula eppAccess (correo autorizado para EPP).
+    await asUser(page, "epp@example.com", "General", true);
     await page.goto("/epp");
     await page.getByRole("button", { name: "Abrir menú" }).click();
     await expect(nav(page).getByRole("button", { name: "Inspección de extintores" })).toBeVisible();

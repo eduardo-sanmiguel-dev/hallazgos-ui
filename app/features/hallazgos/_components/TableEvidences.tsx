@@ -22,6 +22,8 @@ import { durantionToTime, notify, stringToDateWithTime, updatedDateLabel } from 
 import { StyledTableCell, StyledTableRow } from "@shared/components/TableDefault";
 import { STATUS_CLOSED } from "@shared/constants";
 import EvidencePreview from "./EvidencePreview";
+import { canCrossfade, sharedElementTransition } from "@shared/utils/crossfade";
+import { evidenceSharedElements, findEvidenceItem } from "../_lib/sharedEvidence";
 import CloseEvidence from "./CloseEvidence";
 import StartProcessEvidence from "./StartProcessEvidence";
 import ReassignResponsiblesEvidence from "./ReassignResponsiblesEvidence";
@@ -132,6 +134,38 @@ export default function TableEvidences({
   const [menuRowId, setMenuRowId] = useState<number | null>(null);
   const actions = useEvidenceActions();
   const isPhone = useMediaQuery((theme: Theme) => theme.breakpoints.down("sm"));
+  // El detalle abierto vino de una tarjeta o fila con shared element: se
+  // abre y cierra sin el Slide, y al cerrar vuelve a su tarjeta.
+  const [sharedDetails, setSharedDetails] = useState(false);
+
+  /** Abre el detalle; con `origin` (algo dentro de la tarjeta o fila) viaja desde ahí. */
+  const openDetails = (row: EvidenceRow, origin?: Element | null) => {
+    if (!origin || !canCrossfade()) {
+      setSharedDetails(false);
+      setEvidenceCurrent(row);
+      return;
+    }
+    sharedElementTransition({
+      from: evidenceSharedElements(origin),
+      update: () => {
+        setSharedDetails(true);
+        setEvidenceCurrent(row);
+      },
+    });
+  };
+
+  /** Cierra el detalle (`finish`) volviendo a su tarjeta o fila si vino de ahí. */
+  const closeDetails = (finish: () => void) => {
+    const id = evidenceCurrent?.id;
+    if (!sharedDetails || !id) {
+      finish();
+      return;
+    }
+    sharedElementTransition({
+      update: finish,
+      to: () => evidenceSharedElements(findEvidenceItem(id)),
+    });
+  };
 
   // Enlace a un hallazgo (?evidenceId=): abre su detalle cuando llega en la
   // lista. Se vuelve a abrir si la tabla se monta de nuevo (al aplicar el
@@ -143,7 +177,10 @@ export default function TableEvidences({
   if (linkedSource.id !== openEvidenceId || linkedSource.rows !== rows) {
     setLinkedSource({ id: openEvidenceId, rows });
     const row = openEvidenceId ? rows.find(({ id }) => id === openEvidenceId) : undefined;
-    if (row) setEvidenceCurrent(row);
+    if (row) {
+      setSharedDetails(false);
+      setEvidenceCurrent(row);
+    }
   }
 
   const removeMutation = useMutation({
@@ -198,15 +235,18 @@ export default function TableEvidences({
       ) : (
         <EvidencePreview
           evidenceCurrent={evidenceCurrent}
-          handleClose={(refreshData) => {
-            if (evidenceCurrent?.id === openEvidenceId) {
-              onCloseLinkedEvidence?.();
-            }
-            if (refreshData) {
-              getData();
-            }
-            setEvidenceCurrent(null);
-          }}
+          sharedTransition={sharedDetails}
+          handleClose={(refreshData) =>
+            closeDetails(() => {
+              if (evidenceCurrent?.id === openEvidenceId) {
+                onCloseLinkedEvidence?.();
+              }
+              if (refreshData) {
+                getData();
+              }
+              setEvidenceCurrent(null);
+            })
+          }
         />
       )}
 
@@ -238,7 +278,7 @@ export default function TableEvidences({
         <EvidenceCards
           rows={rows}
           actions={actions}
-          onDetails={(row) => setEvidenceCurrent(row)}
+          onDetails={openDetails}
           onStart={(row) => setIdRowProcess(row.id)}
           onClose={(row) => {
             setIdRow(row.id);
@@ -263,6 +303,7 @@ export default function TableEvidences({
             <StyledTableRow
               key={row.id}
               data-rum-action="Ver detalle de hallazgo"
+              data-evidence-id={row.id}
               hover
               sx={{ cursor: "pointer" }}
               // RUM mostraba clics "muertos" en las filas: se esperaba que
@@ -273,12 +314,13 @@ export default function TableEvidences({
                 if (!event.currentTarget.contains(target)) return;
                 if (target.closest("button, a, input, [role='button']")) return;
                 if (window.getSelection()?.toString()) return;
-                setEvidenceCurrent(row);
+                openDetails(row, event.currentTarget);
               }}
             >
               <StyledTableCell
                 component="th"
                 scope="row"
+                data-shared-element="title"
                 sx={{
                   width: 70,
                   minWidth: 70,
@@ -385,8 +427,9 @@ export default function TableEvidences({
               <StyledTableCell>
                 <EvidenceStatusChip
                   status={row.status}
-                  onClick={() => setEvidenceCurrent(row)}
+                  onClick={(event) => openDetails(row, event.currentTarget)}
                   clickable
+                  data-shared-element="status"
                 />
               </StyledTableCell>
               <StyledTableCell
@@ -551,7 +594,7 @@ export default function TableEvidences({
                     <IconButton
                       size="small"
                       aria-label={`Ver detalles del hallazgo ${row.id}`}
-                      onClick={() => setEvidenceCurrent(row)}
+                      onClick={(event) => openDetails(row, event.currentTarget)}
                     >
                       <VisibilityIcon />
                     </IconButton>
@@ -576,8 +619,9 @@ export default function TableEvidences({
                 >
                   <MenuItem
                     onClick={() => {
+                      const origin = menuAnchorEl;
                       closeActionsMenu();
-                      setEvidenceCurrent(row);
+                      openDetails(row, origin);
                     }}
                   >
                     <ListItemIcon sx={{ color: "text.brand" }}>

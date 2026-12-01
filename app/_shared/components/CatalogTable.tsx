@@ -99,14 +99,23 @@ export function CatalogActions({
   );
 }
 
-/** Las tablas administrativas incluyen inactivos; los selectores usan consultas separadas. */
+/**
+ * Las tablas administrativas incluyen inactivos; los selectores usan consultas separadas.
+ * `canManage`: si el usuario puede editar, desactivar o reactivar la fila (p. ej.
+ * solo las de sus plantas); sin él, todas. El API valida cada acción de todos modos.
+ */
 export default function CatalogTable<T extends CatalogRow>({
   catalog,
   onActivated,
   columns,
   actions,
+  canManage,
   ...props
-}: ResponsiveTableProps<T> & { catalog: string; onActivated: () => void }) {
+}: ResponsiveTableProps<T> & {
+  catalog: string;
+  onActivated: () => void;
+  canManage?: (row: T) => boolean;
+}) {
   const statusColumns = columns.some((column) => column.id === "isActive")
     ? columns
     : [
@@ -122,11 +131,13 @@ export default function CatalogTable<T extends CatalogRow>({
     <ResponsiveTable
       {...props}
       columns={statusColumns}
-      actions={(row) => (
-        <CatalogActions catalog={catalog} row={row} onActivated={onActivated}>
-          {actions?.(row)}
-        </CatalogActions>
-      )}
+      actions={(row) =>
+        canManage && !canManage(row) ? null : (
+          <CatalogActions catalog={catalog} row={row} onActivated={onActivated}>
+            {actions?.(row)}
+          </CatalogActions>
+        )
+      }
     />
   );
 }

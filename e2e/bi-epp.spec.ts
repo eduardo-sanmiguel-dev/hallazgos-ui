@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { mockGet } from "./support/api";
 import { expect, test } from "./support/fixtures";
-import { trackPageErrors } from "./support/ui";
+import { countViewTransitions, trackPageErrors, viewTransitions } from "./support/ui";
 
 // Análisis de datos EPP: solo administradores; sin precios capturados en la
 // planta no se muestra nada de gasto; el periodo lo elige el usuario (la API
@@ -256,6 +256,45 @@ test.describe("Análisis de datos EPP", () => {
     await page.keyboard.press("Enter");
     await expect(entregas).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "epp-group-tab-1");
+  });
+
+  // Antes el panel nuevo aparecía de golpe; ahora se funde con el anterior.
+  test.describe("cambio de grupo con crossfade", () => {
+    test("cambiar de grupo funde el panel anterior con el nuevo", async ({ page }) => {
+      const errors = trackPageErrors(page);
+      await countViewTransitions(page);
+      await openAnalysis(page, true);
+
+      await page.getByRole("tab", { name: "Entregas", exact: true }).click();
+      await expect(page.getByRole("tabpanel")).toHaveAttribute(
+        "aria-labelledby",
+        "epp-group-tab-1",
+      );
+      expect(await viewTransitions(page)).toBe(1);
+
+      // Cambios seguidos: cada uno interrumpe al anterior sin errores.
+      await page.getByRole("tab", { name: "Gasto", exact: true }).click();
+      await page.getByRole("tab", { name: "Fuera de rango" }).click();
+      await expect(page.getByRole("tabpanel")).toHaveAttribute(
+        "aria-labelledby",
+        "epp-group-tab-2",
+      );
+      expect(await viewTransitions(page)).toBe(3);
+      expect(errors).toEqual([]);
+    });
+
+    test("con 'reducir movimiento' cambia sin transición", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await countViewTransitions(page);
+      await openAnalysis(page, true);
+
+      await page.getByRole("tab", { name: "Entregas", exact: true }).click();
+      await expect(page.getByRole("tabpanel")).toHaveAttribute(
+        "aria-labelledby",
+        "epp-group-tab-1",
+      );
+      expect(await viewTransitions(page)).toBe(0);
+    });
   });
 
   test("indicadores: variación en pastilla y comparación corta", async ({ page }) => {
@@ -623,8 +662,15 @@ test.describe("Análisis de EPP: vista de tabla", () => {
     await expect(page.getByRole("tab", { name: "Entregas" })).toBeVisible();
 
     for (const tab of ["Gasto", "Entregas", "Fuera de rango"]) {
-      await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
+      const tabButton = page.getByRole("tab", { name: new RegExp(`^${tab}`) });
+      await tabButton.click();
       const panel = page.getByRole("tabpanel");
+      // Con el crossfade el panel cambia un cuadro después del clic: contar
+      // antes leería los botones del panel anterior.
+      await expect(panel).toHaveAttribute(
+        "aria-labelledby",
+        (await tabButton.getAttribute("id")) ?? "",
+      );
       const toTable = panel.getByRole("button", { name: "Ver tabla" });
       await expect(toTable.first()).toBeVisible();
       const charts = await toTable.count();

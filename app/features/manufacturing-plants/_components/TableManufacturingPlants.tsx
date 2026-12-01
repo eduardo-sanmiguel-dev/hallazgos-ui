@@ -11,6 +11,7 @@ import { DeleteAction, EditAction, RowActions } from "@shared/components/RowActi
 import type { ServerPagination } from "@shared/components/TableDefaultServer";
 import type { ResponsiveColumn } from "@shared/components/ResponsiveTable";
 import CatalogTable from "@shared/components/CatalogTable";
+import { useUserSessionStore } from "@store";
 import { ManufacturingPlant } from "@interfaces";
 import { ManufacturingPlantsService } from "@services";
 import type { TableSortControl } from "@hooks/useTableSort";
@@ -86,6 +87,8 @@ const columns: ResponsiveColumn<ManufacturingPlant>[] = [
 
 export default function TableManufacturingPlants({ rows, getData, pagination, sorting }: Props) {
   const router = useRouter();
+  // Los catálogos se administran por planta: solo las propias tienen acciones.
+  const ownPlantIds = useUserSessionStore((state) => state.manufacturingPlants).map(({ id }) => id);
   const { confirm, confirmDialog } = useConfirmDialog();
 
   const removeMutation = useMutation({
@@ -111,6 +114,7 @@ export default function TableManufacturingPlants({ rows, getData, pagination, so
   return (
     <>
       <CatalogTable
+        canManage={(row) => row.isActive === false || ownPlantIds.includes(row.id)}
         sorting={sorting}
         catalog="manufacturing-plants"
         onActivated={getData}

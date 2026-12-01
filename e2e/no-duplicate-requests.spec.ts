@@ -149,6 +149,22 @@ test("reactivar una zona recarga su lista sin volver a pedir catálogos ajenos",
     createdAt: "2026-01-01T12:00:00Z",
     updatedAt: "2026-01-01T12:00:00Z",
   };
+  // Catálogos por planta: la sesión (con sus plantas reales) también
+  // administra la planta de la zona.
+  await page.route(
+    (url) => url.pathname.endsWith("/api/v1/users/get-information-current-user"),
+    async (route) => {
+      const response = await route.fetch();
+      const user = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...user,
+          manufacturingPlants: [...user.manufacturingPlants, zone.manufacturingPlant],
+        },
+      });
+    },
+  );
   await page.route(
     (url) => url.pathname.endsWith("/api/v1/zones") && url.searchParams.has("page"),
     (route) => route.fulfill({ json: { data: [zone], count: 1 } }),

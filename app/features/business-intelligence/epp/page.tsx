@@ -22,8 +22,9 @@ import EmptyState from "@shared/components/EmptyState";
 import ErrorState from "@shared/components/ErrorState";
 import { ROLE_ADMINISTRADOR } from "@shared/constants";
 import { proposedPlantId } from "@shared/utils/lastPlant";
+import { crossfade } from "@shared/utils/crossfade";
 
-import GroupTabs from "./_components/GroupTabs";
+import CardTabs from "@shared/components/CardTabs";
 import KpiTile from "@shared/components/KpiTile";
 import OutOfRangePanel from "./_components/OutOfRangePanel";
 import PeriodFilter from "@shared/components/PeriodFilter";
@@ -361,10 +362,13 @@ const EPPCharts = () => {
               </Paper>
             ) : (
               <>
-                <GroupTabs
-                  groups={groups}
+                <CardTabs
+                  items={groups}
+                  idPrefix="epp-group"
+                  ariaLabel="Grupos de indicadores EPP"
+                  heading="Elige qué analizar"
                   value={activeTab}
-                  onChange={(index) => setActiveTitle(groups[index].title)}
+                  onChange={(index) => crossfade(() => setActiveTitle(groups[index].title))}
                 />
 
                 <Grid

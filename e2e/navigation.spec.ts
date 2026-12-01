@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+
 import { mockGet } from "./support/api";
 import { expect, test } from "./support/fixtures";
 
@@ -90,4 +92,85 @@ test.describe("Navegación", () => {
       await expect(nav.getByRole("button", { name: "Comportamiento seguro (ICS)" })).toHaveCount(0);
     });
   }
+});
+
+// Riel de íconos (menú colapsado en escritorio): crecen al acercarse el
+// cursor, como una lupa que viaja con él.
+test.describe("Menú: magnificación del riel", () => {
+  /** Ancho en pantalla de cada ícono del riel, en orden. */
+  const iconWidths = (page: Page) =>
+    page
+      .getByRole("navigation", { name: "Menú principal" })
+      .locator(".MuiListItemIcon-root svg")
+      .evaluateAll((icons) => icons.map((icon) => icon.getBoundingClientRect().width));
+
+  /** Abre una pantalla y espera el riel con sus íconos dibujados. */
+  const openRail = async (page: Page) => {
+    await page.goto("/dashboard");
+    await expect(
+      page.getByRole("navigation", { name: "Menú principal" }).locator(".MuiListItemIcon-root svg"),
+    ).not.toHaveCount(0);
+    await expect(
+      page
+        .getByRole("navigation", { name: "Menú principal" })
+        .locator(".MuiListItemIcon-root svg")
+        .last(),
+    ).toBeVisible();
+  };
+
+  /** Pone el cursor sobre el centro del ícono `index`. */
+  const hoverIcon = async (page: Page, index: number) => {
+    const box = await page
+      .getByRole("navigation", { name: "Menú principal" })
+      .locator(".MuiListItemIcon-root")
+      .nth(index)
+      .boundingBox();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2, { steps: 4 });
+  };
+
+  test("el ícono bajo el cursor crece, sus vecinos un poco y los lejanos no", async ({ page }) => {
+    await openRail(page);
+    const normal = (await iconWidths(page))[0];
+    expect(normal).toBeGreaterThan(0);
+
+    await hoverIcon(page, 3);
+    // 1.6× bajo el cursor (con la transición de 90 ms ya terminada).
+    await expect.poll(async () => (await iconWidths(page))[3] / normal).toBeGreaterThan(1.5);
+    const widths = await iconWidths(page);
+    const neighbor = widths[2] / normal;
+    expect(neighbor).toBeGreaterThan(1.05);
+    expect(neighbor).toBeLessThan(widths[3] / normal);
+    // Más allá del radio (110 px), tamaño normal.
+    expect(widths.at(-1)! / normal).toBeCloseTo(1, 2);
+
+    // La lupa viaja con el cursor.
+    await hoverIcon(page, 6);
+    await expect.poll(async () => (await iconWidths(page))[6] / normal).toBeGreaterThan(1.5);
+    await expect.poll(async () => (await iconWidths(page))[3] / normal).toBeLessThan(1.2);
+
+    // Al salir del riel, todos vuelven a su tamaño.
+    await page.mouse.move(800, 450);
+    await expect.poll(async () => Math.max(...(await iconWidths(page))) / normal).toBeCloseTo(1, 2);
+  });
+
+  test("con 'reducir movimiento' los íconos no cambian de tamaño", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openRail(page);
+    const before = await iconWidths(page);
+    await hoverIcon(page, 3);
+    await page.waitForTimeout(300);
+    expect(await iconWidths(page)).toEqual(before);
+  });
+
+  test("con el menú expandido (con texto) no hay magnificación", async ({ page }) => {
+    await openRail(page);
+    await page.getByRole("button", { name: "Abrir menú" }).click();
+    await expect(
+      page.getByRole("navigation", { name: "Menú principal" }).getByText("Dashboard"),
+    ).toBeVisible();
+    const before = await iconWidths(page);
+    await hoverIcon(page, 0);
+    await page.waitForTimeout(300);
+    expect(await iconWidths(page)).toEqual(before);
+  });
 });

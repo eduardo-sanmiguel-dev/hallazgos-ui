@@ -8,7 +8,7 @@ import { trackPageErrors } from "./support/ui";
 // se ve "sin acceso" en vez de una pantalla vacía o con errores. Solo es UI;
 // el API sigue validando cada petición. La sesión se simula.
 
-const asUser = async (page: Page, email: string, role = "General") => {
+const asUser = async (page: Page, email: string, role = "General", eppAccess = false) => {
   await mockGet(page, "/users/get-information-current-user", {
     id: 7301,
     name: "E2E Acceso",
@@ -17,6 +17,7 @@ const asUser = async (page: Page, email: string, role = "General") => {
     isActive: true,
     manufacturingPlants: [{ id: 1, name: "Planta" }],
     zones: [],
+    eppAccess,
   });
 };
 
@@ -61,7 +62,8 @@ test.describe("Acceso por URL directa", () => {
 
   test("el usuario de EPP entra a EPP pero no a HDS", async ({ page }) => {
     const errors = trackPageErrors(page);
-    await asUser(page, "malonso@hadainternational.com");
+    // El API calcula eppAccess (correo autorizado para EPP).
+    await asUser(page, "epp@example.com", "General", true);
     await page.goto("/hds");
     await expect(noAccess(page)).toBeVisible();
 

@@ -1,6 +1,6 @@
 import { expect, test } from "./support/fixtures";
 import { pickOption } from "./support/ui";
-import { captureWrites } from "./support/api";
+import { captureWrites, patchSessionUser } from "./support/api";
 
 const catalogs = [
   "users",
@@ -63,6 +63,12 @@ for (const catalog of catalogs) {
       lng: 1,
       link: "https://test.com",
     };
+    // Catálogos por planta: la sesión administra la planta del registro (y,
+    // en plantas, el propio registro).
+    if (["zones", "areas", "processes", "manufacturing-plants"].includes(catalog))
+      await patchSessionUser(page, {
+        manufacturingPlants: [plant, { id: record.id, name: record.name, isActive: true }],
+      });
     const queries: URL[] = [];
     await page.route(
       (url) => url.pathname.endsWith("/api/v1" + path),
@@ -121,3 +127,52 @@ test("colaboradores: puede volver de Inactivos a Todos", async ({ page }) => {
   await expect.poll(() => queries.at(-1)?.searchParams.get("isActive")).toBe(null);
   expect(queries.at(-1)?.searchParams.get("includeInactive")).toBe("true");
 });
+
+// Los catálogos con planta se administran por planta: una sesión con solo la
+// planta 1 ve las filas de otra planta sin Editar, Eliminar ni Reactivar.
+for (const catalog of ["zones", "areas", "processes", "manufacturing-plants"]) {
+  test(`${catalog}: las filas de otra planta no tienen acciones`, async ({ page }) => {
+    const own = { id: 1, name: "Planta propia", isActive: true };
+    const other = { id: 99332, name: "Planta ajena", isActive: true };
+    const row = (id: number, plant: typeof own, isActive = true) => ({
+      ...(catalog === "manufacturing-plants" ? plant : { id, name: `Registro ${id}` }),
+      ...(catalog === "manufacturing-plants" ? { isActive } : {}),
+      isActive,
+      manufacturingPlant: plant,
+      area: null,
+      createdBy: null,
+      updatedBy: null,
+      createdAt: "2026-01-01T12:00:00Z",
+      updatedAt: "2026-01-01T12:00:00Z",
+      lat: 1,
+      lng: 1,
+      link: "https://test.com",
+    });
+    await patchSessionUser(page, { manufacturingPlants: [own] });
+    await page.route(
+      (url) => url.pathname.endsWith("/api/v1/" + catalog),
+      (route) => {
+        if (route.request().method() !== "GET") return route.fallback();
+        const url = new URL(route.request().url());
+        return route.fulfill({
+          json: url.searchParams.has("page")
+            ? { data: [row(99401, own), row(99402, other)], count: 2 }
+            : [],
+        });
+      },
+    );
+    await page.goto("/" + catalog);
+    const table = page.getByRole("table");
+    const ownRow = table
+      .getByRole("row")
+      .filter({ hasText: catalog === "manufacturing-plants" ? "Planta propia" : "Registro 99401" });
+    const otherRow = table
+      .getByRole("row")
+      .filter({ hasText: catalog === "manufacturing-plants" ? "Planta ajena" : "Registro 99402" });
+    await expect(ownRow).toBeVisible();
+    await expect(otherRow).toBeVisible();
+    await expect(ownRow.getByText("Editar", { exact: true })).toBeVisible();
+    await expect(otherRow.getByText("Editar", { exact: true })).toHaveCount(0);
+    await expect(otherRow.getByText("Eliminar", { exact: true })).toHaveCount(0);
+  });
+}

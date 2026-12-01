@@ -7,11 +7,9 @@ import { useRouter } from "@shared/navigation";
 import { Grid } from "@mui/material";
 import { Box } from "@mui/material";
 import { Paper } from "@mui/material";
-import { Button } from "@mui/material";
 import { Typography } from "@mui/material";
 import { useMediaQuery } from "@mui/material";
 import type { Theme } from "@mui/material/styles";
-import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
@@ -23,6 +21,7 @@ import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsO
 import { useUserSessionStore } from "@store";
 import { ROLE_ADMINISTRADOR } from "@shared/constants";
 import GembaWalkAccessGuard from "../_components/GembaWalkAccessGuard";
+import GembaWalkTabs from "../_components/GembaWalkTabs";
 import { CALENDAR_BUTTON_HINTS, fullCalendarPalette } from "../_components/fullCalendarPalette";
 import PageHeader from "@shared/components/PageHeader";
 
@@ -245,27 +244,17 @@ const GembaWalkSchedule = () => {
   );
 };
 
-// "Regresar" en la cabecera, junto al título (navegación de la página): antes
-// era un botón ancho en la fila de filtros.
-const GembaWalkSchedulePage = () => {
-  const router = useRouter();
-
-  return (
-    <>
-      <PageHeader title="Gemba Walk - Calendario de recorridos">
-        <Button
-          variant="outlined"
-          startIcon={<ArrowBackIcon />}
-          onClick={() => router.push("/gemba-walk")}
-        >
-          Regresar
-        </Button>
-      </PageHeader>
-      <GembaWalkAccessGuard>
+// Recorridos y calendario se cambian con las pestañas (antes, "Regresar").
+const GembaWalkSchedulePage = () => (
+  <>
+    <PageHeader title="Gemba Walk - Calendario de recorridos" />
+    <GembaWalkAccessGuard>
+      <GembaWalkTabs />
+      <Box role="tabpanel" id="gemba-walk-view-panel-1" aria-labelledby="gemba-walk-view-tab-1">
         <GembaWalkSchedule />
-      </GembaWalkAccessGuard>
-    </>
-  );
-};
+      </Box>
+    </GembaWalkAccessGuard>
+  </>
+);
 
 export default GembaWalkSchedulePage;

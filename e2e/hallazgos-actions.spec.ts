@@ -865,3 +865,131 @@ test.describe("Hallazgos en celular: menú y paginación de las tarjetas", () =>
     await expect.poll(() => requests.at(-1)?.searchParams.get("limit")).toBe("25");
   });
 });
+
+// Shared element al abrir un hallazgo (View Transitions): en celular la
+// tarjeta crece hasta ser el detalle; en la tabla viajan el número y el
+// estatus. Al cerrar, el camino inverso. Antes, el detalle subía desde abajo.
+test.describe("Hallazgos: shared element al abrir el detalle", () => {
+  interface Snapshot {
+    before: string[];
+    after?: string[];
+  }
+
+  /** Anota los nombres de transición en la foto de antes y la de después. */
+  const recordSharedNames = (page: Page) =>
+    page.addInitScript(() => {
+      const w = window as unknown as { snapshots: Snapshot[] };
+      w.snapshots = [];
+      const original = document.startViewTransition?.bind(document);
+      if (!original) return;
+      const names = () =>
+        [...document.querySelectorAll<HTMLElement>("*")]
+          .map((element) => getComputedStyle(element).viewTransitionName)
+          .filter((name) => name && name !== "none" && name !== "root")
+          .sort();
+      document.startViewTransition = ((update: () => void) => {
+        const snapshot: Snapshot = { before: names() };
+        w.snapshots.push(snapshot);
+        // El cambio puede ser asíncrono (React Router) o no (flushSync).
+        return original(async () => {
+          await Promise.resolve(update() as unknown);
+          snapshot.after = names();
+        });
+      }) as typeof document.startViewTransition;
+    });
+
+  const snapshots = (page: Page) =>
+    page.evaluate(() => (window as unknown as { snapshots: Snapshot[] }).snapshots);
+
+  /** Al terminar la transición no queda ningún elemento con nombre. */
+  const namesLeft = (page: Page) =>
+    page.evaluate(
+      () =>
+        [...document.querySelectorAll<HTMLElement>("*")].filter((element) => {
+          const name = getComputedStyle(element).viewTransitionName;
+          return name && name !== "none" && name !== "root";
+        }).length,
+    );
+
+  const ALL = ["evidence-card", "evidence-status", "evidence-title"];
+
+  test.describe("en celular", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+
+    test("la tarjeta crece hasta ser el detalle y al cerrar vuelve a ella", async ({ page }) => {
+      const errors = trackPageErrors(page);
+      await recordSharedNames(page);
+      await openList(page);
+
+      const card = page.getByRole("listitem", { name: "Hallazgo 9001" });
+      await card.getByText("E2E Lugar (E2E Zona)").click();
+      const dialog = page.getByRole("dialog", { name: "Hallazgo #9001" });
+      await expect(dialog).toBeVisible();
+      // Antes: la tarjeta, su número y su estatus. Después: los del detalle
+      // (un nombre repetido cancelaría la transición).
+      await expect.poll(async () => (await snapshots(page))[0]?.after).toEqual(ALL);
+      expect((await snapshots(page))[0].before).toEqual(ALL);
+      // Mientras está abierto, los nombres son solo los del detalle.
+      expect(await namesLeft(page)).toBe(3);
+
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect.poll(async () => (await snapshots(page))[1]?.after).toEqual(ALL);
+      expect((await snapshots(page))[1].before).toEqual(ALL);
+      // Terminada la transición, la tarjeta ya no lleva nombre.
+      await expect.poll(() => namesLeft(page)).toBe(0);
+      expect(await snapshots(page)).toHaveLength(2);
+      expect(errors).toEqual([]);
+    });
+
+    test("desde el menú «Ver detalles» también viaja su tarjeta", async ({ page }) => {
+      await recordSharedNames(page);
+      await openList(page);
+
+      const card = page.getByRole("listitem", { name: "Hallazgo 9001" });
+      await card.getByRole("button", { name: "Más acciones del hallazgo 9001" }).click();
+      await page.getByRole("menuitem", { name: "Ver detalles" }).click();
+      await expect(page.getByRole("dialog", { name: "Hallazgo #9001" })).toBeVisible();
+      await expect.poll(async () => (await snapshots(page))[0]?.after).toEqual(ALL);
+      expect((await snapshots(page))[0].before).toEqual(ALL);
+    });
+
+    test("con 'reducir movimiento' el detalle abre y cierra como antes", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await recordSharedNames(page);
+      await openList(page);
+
+      await page
+        .getByRole("listitem", { name: "Hallazgo 9001" })
+        .getByRole("button", { name: "Hallazgo #9001" })
+        .click();
+      const dialog = page.getByRole("dialog", { name: "Hallazgo #9001" });
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      expect(await snapshots(page)).toEqual([]);
+      expect(await namesLeft(page)).toBe(0);
+    });
+  });
+
+  test("en la tabla viajan el número y el estatus de la fila", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await recordSharedNames(page);
+    await openList(page);
+
+    await rowOf(page, 9001).getByText("E2E Lugar").first().click();
+    const dialog = page.getByRole("dialog", { name: "Hallazgo #9001" });
+    await expect(dialog).toBeVisible();
+    // La fila no crece: solo el número y el estatus; el detalle entra completo.
+    await expect.poll(async () => (await snapshots(page))[0]?.after).toEqual(ALL);
+    expect((await snapshots(page))[0].before).toEqual(["evidence-status", "evidence-title"]);
+
+    await dialog.getByRole("button", { name: "Cerrar" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect
+      .poll(async () => (await snapshots(page))[1]?.after)
+      .toEqual(["evidence-status", "evidence-title"]);
+    await expect.poll(() => namesLeft(page)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+});

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { captureWrites, mockGet } from "./support/api";
+import { captureWrites, mockGet, patchSessionUser } from "./support/api";
 import { expect, test } from "./support/fixtures";
 import { pickOption, sessionPlants, toast, trackPageErrors } from "./support/ui";
 
@@ -250,6 +250,11 @@ test.describe("Listas en celular", () => {
     },
   ]) {
     test(`${ariaLabel}: tarjetas sin desplazarse de lado`, async ({ page }) => {
+      // Catálogos por planta: las acciones solo salen en registros de las
+      // plantas de la sesión (en Plantas, la propia fila).
+      const plant =
+        "manufacturingPlant" in row ? row.manufacturingPlant : { id: row.id, name: row.name };
+      await patchSessionUser(page, { manufacturingPlants: [plant] });
       await mockGet(
         page,
         route,

@@ -26,6 +26,8 @@ export interface User {
    * API anterior (se pregunta a GET /gemba-walk/walks/access).
    */
   isGembaWalkObserver?: boolean;
+  /** Solo en el usuario en sesión: si puede usar EPP e inspección de extintores. */
+  eppAccess?: boolean;
 }
 
 /** POST /mail-preferences(/lookup): la cuenta del enlace de baja. */

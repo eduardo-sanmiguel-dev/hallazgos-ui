@@ -160,10 +160,12 @@ function useRouteAccessContext(): RouteAccessContext {
   const isGembaWalkObserver = useGembaWalkAccess();
   const role = useUserSessionStore((state) => state.role);
   const email = useUserSessionStore((state) => state.email);
+  const eppAccess = useUserSessionStore((state) => state.eppAccess ?? false);
 
   return {
     isAdmin: role === ROLE_ADMINISTRADOR,
     email,
+    eppAccess,
     isGembaWalkObserver,
   };
 }

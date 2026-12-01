@@ -59,6 +59,26 @@ export const trackPageErrors = (page: Page) => {
   return errors;
 };
 
+/**
+ * Cuenta los crossfade (View Transitions) que inicia la página: pestañas con
+ * `crossfade()` y navegaciones de React Router con `viewTransition`. Llamar
+ * antes de `page.goto`; leer con `viewTransitions(page)`.
+ */
+export const countViewTransitions = (page: Page) =>
+  page.addInitScript(() => {
+    const w = window as unknown as { viewTransitions: number };
+    w.viewTransitions = 0;
+    const original = document.startViewTransition?.bind(document);
+    if (!original) return;
+    document.startViewTransition = ((update: () => void) => {
+      w.viewTransitions++;
+      return original(update);
+    }) as typeof document.startViewTransition;
+  });
+
+export const viewTransitions = (page: Page) =>
+  page.evaluate(() => (window as unknown as { viewTransitions: number }).viewTransitions);
+
 /** Elige las primeras `count` opciones de un multiselect de MUI y lo cierra. */
 export const pickMany = async (page: Page, label: string, count = 1) => {
   await openFilters(page);

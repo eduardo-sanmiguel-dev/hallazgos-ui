@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { captureWrites, mockGet } from "./support/api";
+import { captureWrites, mockGet, patchSessionUser } from "./support/api";
 import { expect, test } from "./support/fixtures";
 import { pickOption, sessionPlants, toast, trackPageErrors } from "./support/ui";
 
@@ -294,6 +294,8 @@ test.describe("Procesos: lista en celular", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true });
 
   test("tarjetas con nombre, planta y acciones, sin desplazarse de lado", async ({ page }) => {
+    // Las acciones solo aparecen en procesos de las plantas de la sesión.
+    await patchSessionUser(page, { manufacturingPlants: [{ id: 1, name: "E2E Planta" }] });
     await mockGet(
       page,
       "/processes",

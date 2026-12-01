@@ -160,7 +160,7 @@ test.describe("Plano", () => {
       await page.goto("/dashboard");
       const [plant] = await sessionPlants(page);
       await pickOption(page, "Planta", plant.name);
-      await page.getByRole("button", { name: "Mapa de calor" }).click();
+      await page.getByRole("tab", { name: "Mapa de calor" }).click();
 
       if (!points.length) {
         await expect(page.getByText("No hay hallazgos abiertos con coordenadas")).toBeVisible();

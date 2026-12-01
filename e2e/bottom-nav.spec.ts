@@ -15,10 +15,12 @@ const asUser = async (
     email,
     role = "General",
     observer = false,
+    eppAccess = false,
   }: {
     email: string;
     role?: string;
     observer?: boolean;
+    eppAccess?: boolean;
   },
 ) => {
   await mockGet(page, "/users/get-information-current-user", {
@@ -29,6 +31,7 @@ const asUser = async (
     isActive: true,
     manufacturingPlants: [{ id: 1, name: "Planta" }],
     zones: [],
+    eppAccess,
   });
   await mockGet(page, "/gemba-walk/walks/access", { isObserver: observer });
 };
@@ -81,7 +84,8 @@ test.describe("Navegación inferior en celular", () => {
     },
     {
       name: "usuario solo-EPP",
-      user: { email: "malonso@hadainternational.com", role: "Supervisor" },
+      // El API calcula eppAccess (correo autorizado para EPP).
+      user: { email: "epp@example.com", role: "Supervisor", eppAccess: true },
       expected: ["Hallazgos", "EPP", "Extintores"],
     },
   ];

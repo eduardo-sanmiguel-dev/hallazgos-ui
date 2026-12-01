@@ -41,7 +41,8 @@ test.describe("Contraseña", () => {
     await submitExpecting(page, send, "El correo electrónico no es válido");
     expect(writes).toEqual([]);
 
-    await email.fill("e2e@example.com");
+    // Con espacios alrededor: se envía sin ellos (el API valida que sea un correo).
+    await email.fill("  e2e@example.com ");
     await submitExpecting(page, send, "E2E listo");
     expect(writes).toEqual([
       {

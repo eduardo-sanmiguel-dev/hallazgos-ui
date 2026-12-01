@@ -42,7 +42,8 @@ const FormForgotPassword = ({ setForgotPassword }: Props) => {
       return;
     }
 
-    forgotMutation.mutate(email);
+    // Sin espacios: el API valida que sea un correo (400 si sobran).
+    forgotMutation.mutate(emailClear);
   };
 
   return (

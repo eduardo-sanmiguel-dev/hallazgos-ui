@@ -27,4 +27,9 @@ export interface UserSession {
   evidencePermissions: EvidencePermissions;
   /** Si puede usar Gemba Walk; undefined con un API anterior. */
   isGembaWalkObserver?: boolean;
+  /**
+   * Si puede usar EPP e inspección de extintores (administrador o correo
+   * autorizado), calculado por el API.
+   */
+  eppAccess?: boolean;
 }

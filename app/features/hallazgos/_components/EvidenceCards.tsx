@@ -36,7 +36,8 @@ export const responsiblesLabel = (row: EvidenceRow) =>
 interface Props {
   rows: EvidenceRow[];
   actions: EvidenceActions;
-  onDetails: (row: EvidenceRow) => void;
+  // `origin`: elemento dentro de la tarjeta (shared element, ver _lib/sharedEvidence).
+  onDetails: (row: EvidenceRow, origin?: Element | null) => void;
   onStart: (row: EvidenceRow) => void;
   onClose: (row: EvidenceRow) => void;
   onReassign: (row: EvidenceRow) => void;
@@ -114,6 +115,8 @@ export default function EvidenceCards({
               <Paper
                 key={row.id}
                 data-rum-action="Ver detalle de hallazgo"
+                data-evidence-id={row.id}
+                data-shared-container=""
                 component="li"
                 variant="outlined"
                 aria-label={`Hallazgo ${row.id}`}
@@ -123,7 +126,7 @@ export default function EvidenceCards({
                 onClick={(event) => {
                   const target = event.target as HTMLElement;
                   if (target.closest("button, a, [role='button']")) return;
-                  onDetails(row);
+                  onDetails(row, event.currentTarget);
                 }}
               >
                 <Stack
@@ -138,12 +141,17 @@ export default function EvidenceCards({
                     component="button"
                     variant="subtitle1"
                     underline="hover"
-                    onClick={() => onDetails(row)}
+                    onClick={(event) => onDetails(row, event.currentTarget)}
+                    data-shared-element="title"
                     sx={{ fontWeight: 700, color: "text.primary" }}
                   >
                     Hallazgo #{row.id}
                   </Link>
-                  <EvidenceStatusChip status={row.status} size="small" />
+                  <EvidenceStatusChip
+                    status={row.status}
+                    size="small"
+                    data-shared-element="status"
+                  />
                 </Stack>
 
                 <Typography
@@ -223,7 +231,12 @@ export default function EvidenceCards({
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
       >
-        <MenuItem onClick={fromMenu(onDetails)}>
+        <MenuItem
+          onClick={() => {
+            const origin = menu?.anchor;
+            fromMenu((row) => onDetails(row, origin))();
+          }}
+        >
           <ListItemIcon sx={{ color: "text.brand" }}>
             <InfoIcon fontSize="small" />
           </ListItemIcon>

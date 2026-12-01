@@ -3,9 +3,9 @@ import { ReactElement } from "react";
 import { Box, Tab, Tabs, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 
-import { primarySoftBackground, primaryTextColor } from "../../../../theme";
+import { primarySoftBackground, primaryTextColor } from "../../theme";
 
-export interface GroupTabItem {
+export interface CardTabItem {
   title: string;
   icon: ReactElement;
   // Qué hay en la pestaña, en una frase (se oculta en celular).
@@ -13,31 +13,41 @@ export interface GroupTabItem {
 }
 
 interface Props {
-  groups: GroupTabItem[];
+  items: CardTabItem[];
   value: number;
   onChange: (index: number) => void;
+  // Prefijo de los ids: `<idPrefix>-tab-N` y el panel `<idPrefix>-panel-N`.
+  idPrefix: string;
+  // Nombre del grupo de pestañas para lectores de pantalla.
+  ariaLabel: string;
+  // Texto visible sobre las tarjetas (p. ej. "Elige qué analizar").
+  heading: string;
 }
 
 /**
- * Grupos de indicadores como tarjetas seleccionables: ícono, nombre y qué
- * contiene. Antes eran pestañas de texto sobre el fondo gris y quien no
- * conocía la pantalla no veía que había más grupos. Siguen siendo pestañas
- * (`Tabs`): flechas del teclado, `role="tab"` y `aria-controls`.
+ * Pestañas como tarjetas seleccionables: ícono, nombre y qué contiene. Antes
+ * (en EPP) eran pestañas de texto sobre el fondo gris y quien no conocía la
+ * pantalla no veía que había más. Siguen siendo pestañas (`Tabs`): flechas
+ * del teclado, `role="tab"` y `aria-controls`. Se usan en EPP, el
+ * dashboard y Gemba Walk; el cambio va con crossfade (`@shared/utils/crossfade`).
  */
-export default function GroupTabs({ groups, value, onChange }: Props) {
+export default function CardTabs({ items, value, onChange, idPrefix, ariaLabel, heading }: Props) {
   return (
-    <Box sx={{ mb: 2 }}>
+    // Nombre propio en el crossfade: si cambia de lugar (p. ej. otra
+    // cabecera más alta), el navegador lo desliza en vez de fundir dos copias
+    // desfasadas. Debe ser único: una sola CardTabs por pantalla.
+    <Box sx={{ mb: 2, viewTransitionName: "card-tabs" }}>
       <Typography
         variant="subtitle2"
         component="p"
         sx={{ color: "text.secondary", fontWeight: 700, mb: 1 }}
       >
-        Elige qué analizar
+        {heading}
       </Typography>
       <Tabs
         value={value}
         onChange={(_, next: number) => onChange(next)}
-        aria-label="Grupos de indicadores EPP"
+        aria-label={ariaLabel}
         variant="fullWidth"
         slotProps={{ indicator: { sx: { display: "none" } } }}
         sx={{
@@ -48,16 +58,16 @@ export default function GroupTabs({ groups, value, onChange }: Props) {
           "& .MuiTabs-list": { gap: { xs: 1, sm: 1.5 } },
         }}
       >
-        {groups.map((group, index) => {
-          const descriptionId = `epp-group-tab-${index}-description`;
+        {items.map((item, index) => {
+          const descriptionId = `${idPrefix}-tab-${index}-description`;
 
           return (
             <Tab
-              key={group.title}
-              id={`epp-group-tab-${index}`}
-              aria-controls={`epp-group-panel-${index}`}
+              key={item.title}
+              id={`${idPrefix}-tab-${index}`}
+              aria-controls={`${idPrefix}-panel-${index}`}
               // El nombre es el título; la frase, su descripción.
-              aria-label={group.title}
+              aria-label={item.title}
               aria-describedby={descriptionId}
               label={
                 <Box
@@ -71,7 +81,7 @@ export default function GroupTabs({ groups, value, onChange }: Props) {
                   }}
                 >
                   <Box
-                    className="group-tab-icon"
+                    className="card-tab-icon"
                     aria-hidden
                     sx={{
                       display: "grid",
@@ -83,11 +93,11 @@ export default function GroupTabs({ groups, value, onChange }: Props) {
                       "& svg": { fontSize: { xs: 20, sm: 24 } },
                     }}
                   >
-                    {group.icon}
+                    {item.icon}
                   </Box>
                   <Box sx={{ minWidth: 0 }}>
                     <Typography
-                      className="group-tab-title"
+                      className="card-tab-title"
                       component="span"
                       sx={{
                         display: "block",
@@ -96,7 +106,7 @@ export default function GroupTabs({ groups, value, onChange }: Props) {
                         lineHeight: 1.3,
                       }}
                     >
-                      {group.title}
+                      {item.title}
                     </Typography>
                     <Typography
                       id={descriptionId}
@@ -108,7 +118,7 @@ export default function GroupTabs({ groups, value, onChange }: Props) {
                         lineHeight: 1.35,
                       }}
                     >
-                      {group.description}
+                      {item.description}
                     </Typography>
                   </Box>
                 </Box>
@@ -132,7 +142,7 @@ export default function GroupTabs({ groups, value, onChange }: Props) {
                   ["border-color", "background-color", "box-shadow"],
                   { duration: theme.transitions.duration.shorter },
                 ),
-                "& .group-tab-icon": {
+                "& .card-tab-icon": {
                   color: primaryTextColor(theme),
                   backgroundColor: alpha(theme.palette.primary.main, 0.12),
                 },
@@ -147,8 +157,8 @@ export default function GroupTabs({ groups, value, onChange }: Props) {
                   borderColor: theme.palette.primary.main,
                   boxShadow: `inset 0 0 0 1px ${theme.palette.primary.main}, ${theme.shadows[2]}`,
                   backgroundColor: primarySoftBackground(theme),
-                  "& .group-tab-title": { color: primaryTextColor(theme) },
-                  "& .group-tab-icon": {
+                  "& .card-tab-title": { color: primaryTextColor(theme) },
+                  "& .card-tab-icon": {
                     color: theme.palette.primary.contrastText,
                     backgroundColor: theme.palette.primary.main,
                   },

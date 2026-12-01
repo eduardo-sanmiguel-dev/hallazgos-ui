@@ -1,6 +1,7 @@
 import { Fragment, MouseEvent, ReactNode, useRef, useState } from "react";
 
 import { usePathname, useRouter } from "@shared/navigation";
+import { useMagnification } from "@hooks/useMagnification";
 
 import { Box } from "@mui/material";
 import { Collapse } from "@mui/material";
@@ -49,16 +50,15 @@ import { ROLE_ADMINISTRADOR } from "@shared/constants";
 import { primaryTextColor } from "../../theme";
 import { useGembaWalkAccess } from "@hooks/useGembaWalkAccess";
 
-// Usuarios que solo usan EPP: ven EPP e inspección de extintores, pero no
-// HDS.
-const EPP_USER_EMAILS = ["malonso@hadainternational.com"];
-
 // Cuenta que en la navegación principal solo tiene acceso a HDS.
 const HDS_ONLY_EMAIL = "cosmeticostrujillo0023@gmail.com";
 
 interface MenuContext {
   isAdmin: boolean;
   email: string;
+  // EPP e inspección de extintores: lo calcula el API (administrador o
+  // correo autorizado). Quien lo tiene sin ser administrador no ve HDS.
+  eppAccess: boolean;
   isGembaWalkObserver: boolean;
 }
 
@@ -92,9 +92,9 @@ const isGroup = (entry: MenuEntry): entry is MenuGroupConfig => "items" in entry
 
 const adminOnly = ({ isAdmin }: MenuContext) => isAdmin;
 
-const eppAccess = ({ isAdmin, email }: MenuContext) => isAdmin || EPP_USER_EMAILS.includes(email);
+const canUseEpp = ({ isAdmin, eppAccess }: MenuContext) => isAdmin || eppAccess;
 
-const notEppUser = ({ email }: MenuContext) => !EPP_USER_EMAILS.includes(email);
+const notEppOnlyUser = ({ isAdmin, eppAccess }: MenuContext) => isAdmin || !eppAccess;
 
 const gembaWalkAccess = ({ isAdmin, isGembaWalkObserver }: MenuContext) =>
   isGembaWalkObserver || isAdmin;
@@ -155,7 +155,7 @@ const MENU_SECTIONS: MenuSection[] = [
         url: "/extinguisher-inspection",
         title: "Inspección de extintores",
         icon: <FireExtinguisherIcon />,
-        visible: eppAccess,
+        visible: canUseEpp,
       },
       {
         url: "/ciael",
@@ -174,9 +174,9 @@ const MENU_SECTIONS: MenuSection[] = [
         title: "EPP",
         tooltip: "Equipos de protección personal",
         icon: <EngineeringIcon />,
-        visible: eppAccess,
+        visible: canUseEpp,
       },
-      { ...HDS_LINK, visible: notEppUser },
+      { ...HDS_LINK, visible: notEppOnlyUser },
     ],
   },
   ANALYSIS_SECTION,
@@ -417,9 +417,17 @@ const navItemSx =
     "& .MuiListItemIcon-root": {
       minWidth: expanded ? 36 : 0,
       color: theme.palette.text.secondary,
-      transition: theme.transitions.create(["color", "transform"], {
-        duration: 150,
-      }),
+      // Magnificación del riel (useMagnification): `scale` aparte de
+      // `transform`, que ya usa el hover. La transición corta suaviza el
+      // seguimiento del cursor.
+      scale: "var(--magnify, 1)",
+      transition: [
+        theme.transitions.create(["color", "transform"], { duration: 150 }),
+        theme.transitions.create("scale", {
+          duration: 90,
+          easing: theme.transitions.easing.easeOut,
+        }),
+      ].join(", "),
     },
     "& .MuiSvgIcon-root": { fontSize: nested ? 20 : 22 },
     "& .MuiListItemText-root": { my: 0 },
@@ -679,6 +687,7 @@ export const MainListItems = ({
 
   const role = useUserSessionStore((state) => state.role);
   const email = useUserSessionStore((state) => state.email);
+  const eppAccess = useUserSessionStore((state) => state.eppAccess ?? false);
   const pathname = usePathname();
 
   const isAdmin = role === ROLE_ADMINISTRADOR;
@@ -686,6 +695,7 @@ export const MainListItems = ({
   const sections = visibleSections(sectionsFor(email), {
     isAdmin,
     email,
+    eppAccess,
     isGembaWalkObserver,
   });
 
@@ -705,8 +715,13 @@ export const MainListItems = ({
     if (activeGroupId) setOpenGroupId(activeGroupId);
   }
 
+  // Riel de íconos (escritorio, colapsado): crecen al acercarse el cursor,
+  // como el Dock. Expandido, con texto, no hace falta.
+  const navRef = useRef<HTMLElement>(null);
+  useMagnification(navRef, !expanded);
+
   return (
-    <List component="nav" aria-label="Menú principal" sx={{ py: 1 }}>
+    <List ref={navRef} component="nav" aria-label="Menú principal" sx={{ py: 1 }}>
       {sections.map((section, index) => (
         <Fragment key={section.title ?? index}>
           {section.title && <SectionHeader title={section.title} expanded={expanded} />}

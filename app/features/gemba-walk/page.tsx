@@ -6,7 +6,6 @@ import { Grid } from "@mui/material";
 import { Box } from "@mui/material";
 import { Button } from "@mui/material";
 import Add from "@mui/icons-material/Add";
-import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import dayjs, { toISOStringOrNull } from "@shared/libs/dayjs";
 
 import {
@@ -22,6 +21,7 @@ import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsO
 import { GembaWalksService } from "@services";
 import { useUserSessionStore } from "@store";
 import GembaWalkAccessGuard from "./_components/GembaWalkAccessGuard";
+import GembaWalkTabs from "./_components/GembaWalkTabs";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import FilterBar, {
@@ -157,142 +157,138 @@ const GembaWalksList = () => {
         >
           <ResponsiveLabel short="Registrar" full="Registrar recorrido" />
         </Button>
-        <Button
-          variant="outlined"
-          startIcon={<CalendarMonthIcon />}
-          onClick={() => router.push("/gemba-walk/schedule")}
-        >
-          <ResponsiveLabel short="Calendario" full="Ver calendario" />
-        </Button>
         <RefreshButton onClick={() => getData()} />
       </PageHeader>
-      <FilterBar
-        sort={sort}
-        count={count}
-        activeFilters={compactFilters(
-          !!filters.manufacturingPlantId && {
-            key: "manufacturingPlantId",
-            label: "Planta",
-            value: optionLabel(filters.manufacturingPlantId, userPlants ?? []),
-            onRemove: () =>
-              setFilters((prev) => ({
-                ...prev,
-                manufacturingPlantId: "",
-                nameZone: "",
-                nameLocation: "",
-              })),
-          },
-          !!filters.startDate && {
-            key: "startDate",
-            label: "Desde",
-            value: formatDateDMY(filters.startDate),
-            onRemove: () => setFilters((prev) => ({ ...prev, startDate: "" })),
-          },
-          !!filters.endDate && {
-            key: "endDate",
-            label: "Hasta",
-            value: formatDateDMY(filters.endDate),
-            onRemove: () => setFilters((prev) => ({ ...prev, endDate: "" })),
-          },
-          !!filters.nameZone && {
-            key: "nameZone",
-            label: "Zona",
-            value: filters.nameZone,
-            onRemove: () =>
-              setFilters((prev) => ({
-                ...prev,
-                nameZone: "",
-                nameLocation: "",
-              })),
-          },
-          !!filters.nameLocation && {
-            key: "nameLocation",
-            label: "Ubicación",
-            value: filters.nameLocation,
-            onRemove: () => setFilters((prev) => ({ ...prev, nameLocation: "" })),
-          },
-          !!filters.isAdditional && {
-            key: "isAdditional",
-            label: "Adicional",
-            value: optionLabel(filters.isAdditional, ADDITIONAL_OPTIONS),
-            onRemove: () => setFilters((prev) => ({ ...prev, isAdditional: "" })),
-          },
-        )}
-        onClearAll={() => setFilters(defaultFilters())}
-      >
-        <ClearFiltersButton
-          visible={hasFiltersToClear}
-          onClick={() => setFilters(defaultFilters())}
-        />
-        <SelectManufacturingPlantsOwn
-          value={filters.manufacturingPlantId}
-          onChange={(e) =>
-            setFilters((prev) =>
-              prev.manufacturingPlantId === e.target.value
-                ? prev
-                : {
-                    ...prev,
-                    manufacturingPlantId: e.target.value,
-                    nameZone: "",
-                    nameLocation: "",
-                  },
-            )
-          }
-          isFilter={true}
-        />
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <DateFieldDMY
-            label="Desde"
-            value={filters.startDate}
-            onChange={(startDate) => setFilters((prev) => ({ ...prev, startDate }))}
+      <GembaWalkTabs />
+      <Box role="tabpanel" id="gemba-walk-view-panel-0" aria-labelledby="gemba-walk-view-tab-0">
+        <FilterBar
+          sort={sort}
+          count={count}
+          activeFilters={compactFilters(
+            !!filters.manufacturingPlantId && {
+              key: "manufacturingPlantId",
+              label: "Planta",
+              value: optionLabel(filters.manufacturingPlantId, userPlants ?? []),
+              onRemove: () =>
+                setFilters((prev) => ({
+                  ...prev,
+                  manufacturingPlantId: "",
+                  nameZone: "",
+                  nameLocation: "",
+                })),
+            },
+            !!filters.startDate && {
+              key: "startDate",
+              label: "Desde",
+              value: formatDateDMY(filters.startDate),
+              onRemove: () => setFilters((prev) => ({ ...prev, startDate: "" })),
+            },
+            !!filters.endDate && {
+              key: "endDate",
+              label: "Hasta",
+              value: formatDateDMY(filters.endDate),
+              onRemove: () => setFilters((prev) => ({ ...prev, endDate: "" })),
+            },
+            !!filters.nameZone && {
+              key: "nameZone",
+              label: "Zona",
+              value: filters.nameZone,
+              onRemove: () =>
+                setFilters((prev) => ({
+                  ...prev,
+                  nameZone: "",
+                  nameLocation: "",
+                })),
+            },
+            !!filters.nameLocation && {
+              key: "nameLocation",
+              label: "Ubicación",
+              value: filters.nameLocation,
+              onRemove: () => setFilters((prev) => ({ ...prev, nameLocation: "" })),
+            },
+            !!filters.isAdditional && {
+              key: "isAdditional",
+              label: "Adicional",
+              value: optionLabel(filters.isAdditional, ADDITIONAL_OPTIONS),
+              onRemove: () => setFilters((prev) => ({ ...prev, isAdditional: "" })),
+            },
+          )}
+          onClearAll={() => setFilters(defaultFilters())}
+        >
+          <ClearFiltersButton
+            visible={hasFiltersToClear}
+            onClick={() => setFilters(defaultFilters())}
           />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <DateFieldDMY
-            label="Hasta"
-            value={filters.endDate}
-            onChange={(endDate) => setFilters((prev) => ({ ...prev, endDate }))}
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <SelectDefault
-            data={zoneOptions}
-            label="Zona"
-            value={filters.nameZone}
+          <SelectManufacturingPlantsOwn
+            value={filters.manufacturingPlantId}
             onChange={(e) =>
-              setFilters((prev) => ({
-                ...prev,
-                nameZone: e.target.value,
-                nameLocation: "",
-              }))
+              setFilters((prev) =>
+                prev.manufacturingPlantId === e.target.value
+                  ? prev
+                  : {
+                      ...prev,
+                      manufacturingPlantId: e.target.value,
+                      nameZone: "",
+                      nameLocation: "",
+                    },
+              )
             }
             isFilter={true}
           />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <SelectDefault
-            data={locationOptions}
-            label="Ubicación"
-            value={filters.nameLocation}
-            onChange={(e) => setFilters((prev) => ({ ...prev, nameLocation: e.target.value }))}
-            isFilter={true}
-          />
-        </Grid>
-        <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-          <SelectDefault
-            data={ADDITIONAL_OPTIONS}
-            label="Adicional"
-            value={filters.isAdditional}
-            onChange={(e) => setFilters((prev) => ({ ...prev, isAdditional: e.target.value }))}
-            isFilter={true}
-          />
-        </Grid>
-      </FilterBar>
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
-        <TableGembaWalks sorting={sort} rows={data} pagination={pagination} />
-      )}
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <DateFieldDMY
+              label="Desde"
+              value={filters.startDate}
+              onChange={(startDate) => setFilters((prev) => ({ ...prev, startDate }))}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <DateFieldDMY
+              label="Hasta"
+              value={filters.endDate}
+              onChange={(endDate) => setFilters((prev) => ({ ...prev, endDate }))}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <SelectDefault
+              data={zoneOptions}
+              label="Zona"
+              value={filters.nameZone}
+              onChange={(e) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  nameZone: e.target.value,
+                  nameLocation: "",
+                }))
+              }
+              isFilter={true}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <SelectDefault
+              data={locationOptions}
+              label="Ubicación"
+              value={filters.nameLocation}
+              onChange={(e) => setFilters((prev) => ({ ...prev, nameLocation: e.target.value }))}
+              isFilter={true}
+            />
+          </Grid>
+          <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+            <SelectDefault
+              data={ADDITIONAL_OPTIONS}
+              label="Adicional"
+              value={filters.isAdditional}
+              onChange={(e) => setFilters((prev) => ({ ...prev, isAdditional: e.target.value }))}
+              isFilter={true}
+            />
+          </Grid>
+        </FilterBar>
+        {isLoading ? (
+          <TableSkeleton />
+        ) : (
+          <TableGembaWalks sorting={sort} rows={data} pagination={pagination} />
+        )}
+      </Box>
     </>
   );
 };

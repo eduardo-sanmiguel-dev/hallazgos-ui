@@ -3,7 +3,14 @@ import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "./support/fixtures";
-import { pickMany, pickOption, sessionPlants, trackPageErrors } from "./support/ui";
+import {
+  countViewTransitions,
+  pickMany,
+  pickOption,
+  sessionPlants,
+  trackPageErrors,
+  viewTransitions,
+} from "./support/ui";
 
 // Dashboard con los datos de la base de desarrollo: filtros, vistas
 // (gráficas, mapa de calor, histórico) y exportaciones. Solo lectura.
@@ -125,22 +132,56 @@ test.describe("Dashboard", () => {
     ).toBeVisible();
   });
 
-  test("cambia al mapa de calor, al histórico y regresa", async ({ page }) => {
+  // Antes eran íconos sueltos en la barra de filtros y el histórico tapaba la
+  // pantalla (se salía con "Regresar"). Ahora son pestañas con nombre.
+  test("las vistas son pestañas: gráficas, mapa de calor e histórico", async ({ page }) => {
     const errors = trackPageErrors(page);
+    await countViewTransitions(page);
     await choosePlantAndWait(page);
 
-    await page.getByRole("button", { name: "Mapa de calor" }).click();
+    const tabs = page.getByRole("tablist", { name: "Vistas del dashboard" }).getByRole("tab");
+    await expect(tabs).toHaveText([/^Gráficas/, /^Mapa de calor/, /^Histórico/]);
+    const charts = page.getByRole("tab", { name: "Gráficas" });
+    const heatmap = page.getByRole("tab", { name: "Mapa de calor" });
+    const historical = page.getByRole("tab", { name: "Histórico" });
+    await expect(charts).toHaveAttribute("aria-selected", "true");
+    await expect(heatmap).toHaveAccessibleDescription(
+      "Dónde se concentran los hallazgos en el plano",
+    );
+    // Los íconos de la barra de filtros ya no existen.
+    const filters = page.getByRole("region", { name: "Filtros" });
+    for (const name of ["Mapa de calor", "Histórico", "Gráficas"]) {
+      await expect(filters.getByRole("button", { name })).toHaveCount(0);
+    }
+
+    await heatmap.click();
+    const panel = page.getByRole("tabpanel");
+    await expect(panel).toHaveAttribute("aria-labelledby", "dashboard-view-tab-1");
     await expect(page.getByText(/Planta: .+ \| Periodo: /)).toBeVisible();
     await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: "Gráficas" }).click();
-    await expect(page.getByRole("button", { name: "Mapa de calor" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Histórico" }).click();
-    const back = page.getByRole("button", { name: "Regresar" });
-    await expect(back).toBeVisible();
+    // El histórico conserva el encabezado y las pestañas, sin filtros ni
+    // "Regresar" (no usa el periodo).
+    await historical.click();
+    await expect(panel).toHaveAttribute("aria-labelledby", "dashboard-view-tab-2");
+    await expect(page.getByText("Carrera histórica de hallazgos por planta")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Dashboard de hallazgos" }),
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Regresar" })).toHaveCount(0);
+    await expect(filters).toHaveCount(0);
     await page.waitForLoadState("networkidle");
-    await back.click();
-    await expect(page.getByRole("button", { name: "Histórico" })).toBeVisible();
+
+    // Teclado: flechas y Enter, como en cualquier pestaña.
+    await historical.focus();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await expect(charts).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(panel).toHaveAttribute("aria-labelledby", "dashboard-view-tab-0");
+    await expect(filters).toBeVisible();
+    // Cada cambio de vista va con crossfade.
+    expect(await viewTransitions(page)).toBe(3);
     expect(errors).toEqual([]);
   });
 
@@ -165,15 +206,15 @@ test.describe("Dashboard", () => {
     };
 
     const releaseHeatmap = await hold("/heatmap-by-filters");
-    await page.getByRole("button", { name: "Mapa de calor" }).click();
+    await page.getByRole("tab", { name: "Mapa de calor" }).click();
     const heatmapLoading = page.getByRole("status", { name: "Cargando mapa de calor" });
     await expect(heatmapLoading).toBeVisible();
     releaseHeatmap();
     await expect(heatmapLoading).toHaveCount(0);
-    await page.getByRole("button", { name: "Gráficas" }).click();
+    await page.getByRole("tab", { name: "Gráficas" }).click();
 
     const releaseHistorical = await hold("/historical-by-month");
-    await page.getByRole("button", { name: "Histórico" }).click();
+    await page.getByRole("tab", { name: "Histórico" }).click();
     const historicalLoading = page.getByRole("status", { name: "Cargando histórico" });
     await expect(historicalLoading).toBeVisible();
     // No se adelanta a decir que no hay datos.
@@ -212,7 +253,7 @@ test.describe("Dashboard", () => {
   test("el informe PDF del mapa de calor lo incluye como imagen", async ({ page }) => {
     test.setTimeout(120_000);
     await choosePlantAndWait(page);
-    await page.getByRole("button", { name: "Mapa de calor" }).click();
+    await page.getByRole("tab", { name: "Mapa de calor" }).click();
     await expect(page.getByText(/Planta: .+ \| Periodo: /)).toBeVisible();
     await page.waitForLoadState("networkidle");
 

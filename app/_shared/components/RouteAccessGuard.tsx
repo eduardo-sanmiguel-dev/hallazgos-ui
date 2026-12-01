@@ -18,10 +18,12 @@ export default function RouteAccessGuard({ children }: { children: ReactNode }) 
   const userId = useUserSessionStore((state) => state.id);
   const role = useUserSessionStore((state) => state.role);
   const email = useUserSessionStore((state) => state.email);
+  const eppAccess = useUserSessionStore((state) => state.eppAccess ?? false);
 
   const ctx: RouteAccessContext = {
     isAdmin: role === ROLE_ADMINISTRADOR,
     email,
+    eppAccess,
     // Gemba Walk consulta si el usuario es observador; esa validación la hace
     // la propia página (GembaWalkAccessGuard), así que aquí se deja pasar.
     isGembaWalkObserver: true,

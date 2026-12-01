@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 
 import {
   keepPreviousData,
@@ -9,12 +9,14 @@ import {
 } from "@tanstack/react-query";
 import dayjs from "dayjs";
 
-import ArrowBackOutlinedIcon from "@mui/icons-material/ArrowBackOutlined";
 import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
 import AutorenewIcon from "@mui/icons-material/Autorenew";
+import BarChartOutlinedIcon from "@mui/icons-material/BarChartOutlined";
 import DonutLargeIcon from "@mui/icons-material/DonutLarge";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
+import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
 import TaskAltIcon from "@mui/icons-material/TaskAlt";
+import WhatshotOutlinedIcon from "@mui/icons-material/WhatshotOutlined";
 import {
   Box,
   Button,
@@ -34,11 +36,13 @@ import { useUserSessionStore } from "@store";
 import { EMPTY_CATALOG, useAreas, useDebouncedFilters, useMainTypes } from "@hooks";
 import { catalogKeys } from "@shared/libs/catalogKeys";
 import { useHighchartsTheme } from "@hooks/useHighchartsTheme";
+import CardTabs from "@shared/components/CardTabs";
 import EmptyState from "@shared/components/EmptyState";
 import ErrorState from "@shared/components/ErrorState";
 import KpiTile from "@shared/components/KpiTile";
 import PageHeader from "@shared/components/PageHeader";
 import { accentCard } from "@shared/utils/accentCard";
+import { crossfade } from "@shared/utils/crossfade";
 import { DEFAULT_PERIOD, PERIOD_PRESETS, periodLabel, presetRange } from "@shared/utils/period";
 import { proposedPlantId } from "@shared/utils/lastPlant";
 import AreaImageCoordinateSelector from "../areas/_components/AreaImageCoordinateSelector";
@@ -69,6 +73,40 @@ const restrictedDashboardEmail = "glora@hadainternational.com";
 // periodo (antes, 90 días sueltos).
 const WIDER_PRESET = "last3";
 const WIDER_LABEL = PERIOD_PRESETS.find(({ value }) => value === WIDER_PRESET)!.label.toLowerCase();
+
+// Vistas del dashboard como pestañas. Antes eran íconos sueltos en la barra
+// de filtros (sin texto; el histórico tapaba la pantalla y se salía con
+// "Regresar"): casi nadie las encontraba.
+type DashboardView = "charts" | "heatmap" | "historical";
+const DASHBOARD_VIEWS: {
+  value: DashboardView;
+  title: string;
+  icon: ReactElement;
+  description: string;
+}[] = [
+  {
+    value: "charts",
+    title: "Gráficas",
+    icon: <BarChartOutlinedIcon />,
+    description: "Indicadores y gráficas del periodo",
+  },
+  {
+    value: "heatmap",
+    title: "Mapa de calor",
+    icon: <WhatshotOutlinedIcon />,
+    description: "Dónde se concentran los hallazgos en el plano",
+  },
+  {
+    value: "historical",
+    title: "Histórico",
+    icon: <HistoryOutlinedIcon />,
+    description: "Evolución mensual de hallazgos por planta",
+  },
+];
+
+// El histórico no usa el periodo: su propia leyenda mantiene la altura de
+// la cabecera (sin ella, las pestañas saltaban al cambiar de vista).
+const HISTORICAL_DESCRIPTION = "Todas las plantas, mes a mes";
 
 /** 'DD/MM/YYYY' (filtros) → 'YYYY-MM-DD' (como los rangos de la API). */
 const toIso = (value: string) => value.split("/").reverse().join("-");
@@ -150,8 +188,10 @@ const DashboardPage = () => {
       states: [],
     };
   });
-  const [isHistoricalView, setIsHistoricalView] = useState(false);
-  const [isHeatmapView, setIsHeatmapView] = useState(false);
+  const [view, setView] = useState<DashboardView>("charts");
+  const viewIndex = DASHBOARD_VIEWS.findIndex((item) => item.value === view);
+  const isHistoricalView = view === "historical";
+  const isHeatmapView = view === "heatmap";
   const [isDownloadingPdfReport, setIsDownloadingPdfReport] = useState(false);
   // Las gráficas de abajo se montan al acercarse (LazyChart); el PDF las
   // necesita todas.
@@ -430,18 +470,6 @@ const DashboardPage = () => {
     .filter(Boolean)
     .join(" | ");
 
-  const handleToggleHeatmapView = () => {
-    setIsHistoricalView(false);
-    setIsHeatmapView((prev) => {
-      const next = !prev;
-      return next;
-    });
-  };
-
-  const handleBackToInitialCharts = () => {
-    setIsHeatmapView(false);
-  };
-
   const handleGoToHallazgos = () => {
     const params = new URLSearchParams();
 
@@ -522,362 +550,362 @@ const DashboardPage = () => {
         '& [data-dashboard-export="chart"] > .MuiPaper-root': accentCard(theme),
       })}
     >
-      {isHistoricalView ? (
-        <>
-          <Grid size={{ xs: 12 }}>
-            <PageHeader title="Histórico de hallazgos">
-              <Button
-                variant="outlined"
-                startIcon={<ArrowBackOutlinedIcon />}
-                onClick={() => setIsHistoricalView(false)}
-              >
-                Regresar
-              </Button>
-            </PageHeader>
-          </Grid>
-
-          <Grid
-            size={{
-              xs: 12,
-              sm: 12,
-              md: 12,
-            }}
-          >
-            <Paper sx={{ minHeight: 500, p: 2 }}>
-              <HistoricalChart />
-            </Paper>
-          </Grid>
-        </>
-      ) : (
-        <>
-          {/* El encabezado ya deja su margen: sin sumar el de la rejilla. */}
-          <Grid size={{ xs: 12 }} sx={{ mb: -1.5 }}>
-            {/* Visible, con la leyenda del periodo (antes, el título solo
-                para lectores de pantalla). */}
-            <PageHeader title="Dashboard de hallazgos" description={periodDescription} />
-          </Grid>
-          <Grid
-            size={{
-              xs: 12,
-              sm: 12,
-              md: 12,
-            }}
-            // Fija solo en escritorio: en celular y tablet, abierta ocupaba
-            // toda la pantalla y cerrada tapaba las gráficas al bajar.
-            sx={{
-              position: { md: "sticky" },
-              top: { md: 80 },
-              zIndex: (theme) => theme.zIndex.appBar - 1,
-            }}
-          >
-            <DashboardFiltersBar
-              filters={filters}
-              setFilters={setFilters}
-              areas={areas}
-              availableMainTypes={availableMainTypes}
-              sortedResponsibles={sortedResponsibles}
-              isHeatmapView={isHeatmapView}
-              setIsHeatmapView={setIsHeatmapView}
-              setIsHistoricalView={setIsHistoricalView}
-              isDownloadingPdfReport={isDownloadingPdfReport}
-              canDownloadPdf={showCharts}
-              handlePlantChange={handlePlantChange}
-              handleToggleHeatmapView={handleToggleHeatmapView}
-              handleBackToInitialCharts={handleBackToInitialCharts}
-              handleGoToHallazgos={handleGoToHallazgos}
-              handleDownloadDashboardPdf={handleDownloadDashboardPdf}
-            />
-            {/* Alto fijo: la barra aparece y desaparece sin mover la página. */}
-            <Box sx={{ height: 4, mt: 1 }} aria-busy={isRefreshingCharts}>
-              {isRefreshingCharts && <LinearProgress aria-label="Actualizando gráficas" />}
-            </Box>
-          </Grid>
-
-          {!showCharts && (
+      {/* El encabezado ya deja su margen: sin sumar el de la rejilla. */}
+      <Grid size={{ xs: 12 }} sx={{ mb: -1.5 }}>
+        {/* Visible, con la leyenda del periodo (antes, el título solo para
+            lectores de pantalla). */}
+        <PageHeader
+          title="Dashboard de hallazgos"
+          description={isHistoricalView ? HISTORICAL_DESCRIPTION : periodDescription}
+        />
+      </Grid>
+      {/* CardTabs ya deja su margen inferior. */}
+      <Grid size={{ xs: 12 }} sx={{ mb: -2 }}>
+        <CardTabs
+          items={DASHBOARD_VIEWS}
+          value={viewIndex}
+          onChange={(index) => crossfade(() => setView(DASHBOARD_VIEWS[index].value))}
+          idPrefix="dashboard-view"
+          ariaLabel="Vistas del dashboard"
+          heading="Elige qué ver"
+        />
+      </Grid>
+      <Grid
+        size={{ xs: 12 }}
+        role="tabpanel"
+        id={`dashboard-view-panel-${viewIndex}`}
+        aria-labelledby={`dashboard-view-tab-${viewIndex}`}
+      >
+        <Grid container spacing={2}>
+          {isHistoricalView ? (
             <Grid size={{ xs: 12 }}>
-              {screenState === "loading" ? (
-                <Box component="output" aria-label="Cargando gráficas">
-                  <Grid container spacing={2}>
-                    {[0, 1].map((index) => (
-                      <Grid key={index} size={{ xs: 12, md: 6 }}>
-                        <Skeleton variant="rounded" height={320} />
-                      </Grid>
-                    ))}
-                  </Grid>
-                </Box>
-              ) : screenState === "error" ? (
-                <Paper sx={{ p: 2 }}>
-                  <ErrorState
-                    offline={typeof navigator !== "undefined" && !navigator.onLine}
-                    onRetry={() => summary.refetch()}
-                    isRetrying={summary.isFetching}
-                  />
-                </Paper>
-              ) : (
-                <Paper sx={{ p: 2 }}>
-                  {screenState === "noPlant" ? (
-                    <EmptyState
-                      title="Elige una planta"
-                      description="En Filtros, elige la planta para ver sus gráficas."
-                    />
-                  ) : screenState === "noPeriod" ? (
-                    <EmptyState
-                      title="Elige el periodo"
-                      description="En Filtros, elige la fecha de inicio y la de fin."
-                    >
-                      <Button variant="outlined" onClick={widenPeriod}>
-                        Ver {WIDER_LABEL}
-                      </Button>
-                    </EmptyState>
-                  ) : (
-                    <EmptyState
-                      title="Sin hallazgos en este periodo"
-                      description={`No hay hallazgos de ${filters.manufacturingPlantName || "la planta"} del ${filters.startDate} al ${filters.endDate}${hasExtraFilters ? " con los filtros elegidos" : ""}.`}
-                    >
-                      {hasExtraFilters && (
-                        <Button variant="outlined" onClick={clearExtraFilters}>
-                          Quitar zonas, responsables, clasificación y estatus
-                        </Button>
-                      )}
-                      {filters.periodPreset !== WIDER_PRESET && (
-                        <Button variant="outlined" onClick={widenPeriod}>
-                          Ver {WIDER_LABEL}
-                        </Button>
-                      )}
-                    </EmptyState>
-                  )}
-                </Paper>
-              )}
+              <Paper sx={{ minHeight: 500, p: 2 }}>
+                <HistoricalChart />
+              </Paper>
             </Grid>
-          )}
-
-          {showCharts && !isHeatmapView && (
-            <Grid size={{ xs: 12 }}>
-              <Box
-                component="section"
-                aria-label="Indicadores del periodo"
+          ) : (
+            <>
+              <Grid
+                size={{
+                  xs: 12,
+                  sm: 12,
+                  md: 12,
+                }}
+                // Fija solo en escritorio: en celular y tablet, abierta ocupaba
+                // toda la pantalla y cerrada tapaba las gráficas al bajar.
                 sx={{
-                  display: "grid",
-                  gap: 2,
-                  gridTemplateColumns: {
-                    xs: "repeat(2, minmax(0, 1fr))",
-                    md: `repeat(${Math.min(3, kpiTiles.length)}, minmax(0, 1fr))`,
-                    lg: `repeat(${kpiTiles.length}, minmax(0, 1fr))`,
-                  },
-                  // Dos por fila en celular: el último, solo, a lo ancho.
-                  "& > :last-child:nth-of-type(odd)": {
-                    gridColumn: { xs: "1 / -1", md: "auto" },
-                  },
+                  position: { md: "sticky" },
+                  top: { md: 80 },
+                  zIndex: (theme) => theme.zIndex.appBar - 1,
                 }}
               >
-                {kpiTiles.map((tile) => (
-                  <KpiTile
-                    key={tile.label}
-                    label={tile.label}
-                    icon={tile.icon}
-                    value={
-                      tile.points ? `${formatCount(tile.current, 1)}%` : formatCount(tile.current)
-                    }
-                    caption={tile.caption}
-                    delta={
-                      typeof tile.previous === "number"
-                        ? {
-                            current: tile.current,
-                            previous: tile.previous,
-                            mode: tile.points ? "points" : "relative",
-                            polarity: tile.polarity,
-                            comparedTo: previousName,
-                          }
-                        : undefined
-                    }
+                <DashboardFiltersBar
+                  filters={filters}
+                  setFilters={setFilters}
+                  areas={areas}
+                  availableMainTypes={availableMainTypes}
+                  sortedResponsibles={sortedResponsibles}
+                  isDownloadingPdfReport={isDownloadingPdfReport}
+                  canDownloadPdf={showCharts}
+                  handlePlantChange={handlePlantChange}
+                  handleGoToHallazgos={handleGoToHallazgos}
+                  handleDownloadDashboardPdf={handleDownloadDashboardPdf}
+                />
+                {/* Alto fijo: la barra aparece y desaparece sin mover la página. */}
+                <Box sx={{ height: 4, mt: 1 }} aria-busy={isRefreshingCharts}>
+                  {isRefreshingCharts && <LinearProgress aria-label="Actualizando gráficas" />}
+                </Box>
+              </Grid>
+
+              {!showCharts && (
+                <Grid size={{ xs: 12 }}>
+                  {screenState === "loading" ? (
+                    <Box component="output" aria-label="Cargando gráficas">
+                      <Grid container spacing={2}>
+                        {[0, 1].map((index) => (
+                          <Grid key={index} size={{ xs: 12, md: 6 }}>
+                            <Skeleton variant="rounded" height={320} />
+                          </Grid>
+                        ))}
+                      </Grid>
+                    </Box>
+                  ) : screenState === "error" ? (
+                    <Paper sx={{ p: 2 }}>
+                      <ErrorState
+                        offline={typeof navigator !== "undefined" && !navigator.onLine}
+                        onRetry={() => summary.refetch()}
+                        isRetrying={summary.isFetching}
+                      />
+                    </Paper>
+                  ) : (
+                    <Paper sx={{ p: 2 }}>
+                      {screenState === "noPlant" ? (
+                        <EmptyState
+                          title="Elige una planta"
+                          description="En Filtros, elige la planta para ver sus gráficas."
+                        />
+                      ) : screenState === "noPeriod" ? (
+                        <EmptyState
+                          title="Elige el periodo"
+                          description="En Filtros, elige la fecha de inicio y la de fin."
+                        >
+                          <Button variant="outlined" onClick={widenPeriod}>
+                            Ver {WIDER_LABEL}
+                          </Button>
+                        </EmptyState>
+                      ) : (
+                        <EmptyState
+                          title="Sin hallazgos en este periodo"
+                          description={`No hay hallazgos de ${filters.manufacturingPlantName || "la planta"} del ${filters.startDate} al ${filters.endDate}${hasExtraFilters ? " con los filtros elegidos" : ""}.`}
+                        >
+                          {hasExtraFilters && (
+                            <Button variant="outlined" onClick={clearExtraFilters}>
+                              Quitar zonas, responsables, clasificación y estatus
+                            </Button>
+                          )}
+                          {filters.periodPreset !== WIDER_PRESET && (
+                            <Button variant="outlined" onClick={widenPeriod}>
+                              Ver {WIDER_LABEL}
+                            </Button>
+                          )}
+                        </EmptyState>
+                      )}
+                    </Paper>
+                  )}
+                </Grid>
+              )}
+
+              {showCharts && !isHeatmapView && (
+                <Grid size={{ xs: 12 }}>
+                  <Box
+                    component="section"
+                    aria-label="Indicadores del periodo"
+                    sx={{
+                      display: "grid",
+                      gap: 2,
+                      gridTemplateColumns: {
+                        xs: "repeat(2, minmax(0, 1fr))",
+                        md: `repeat(${Math.min(3, kpiTiles.length)}, minmax(0, 1fr))`,
+                        lg: `repeat(${kpiTiles.length}, minmax(0, 1fr))`,
+                      },
+                      // Dos por fila en celular: el último, solo, a lo ancho.
+                      "& > :last-child:nth-of-type(odd)": {
+                        gridColumn: { xs: "1 / -1", md: "auto" },
+                      },
+                    }}
+                  >
+                    {kpiTiles.map((tile) => (
+                      <KpiTile
+                        key={tile.label}
+                        label={tile.label}
+                        icon={tile.icon}
+                        value={
+                          tile.points
+                            ? `${formatCount(tile.current, 1)}%`
+                            : formatCount(tile.current)
+                        }
+                        caption={tile.caption}
+                        delta={
+                          typeof tile.previous === "number"
+                            ? {
+                                current: tile.current,
+                                previous: tile.previous,
+                                mode: tile.points ? "points" : "relative",
+                                polarity: tile.polarity,
+                                comparedTo: previousName,
+                              }
+                            : undefined
+                        }
+                      />
+                    ))}
+                  </Box>
+                </Grid>
+              )}
+
+              {showCharts && isHeatmapView && (
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 12,
+                    md: 12,
+                  }}
+                  data-dashboard-export="chart"
+                >
+                  <AreaImageCoordinateSelector
+                    plan={PLANT_PLAN}
+                    mode="heatmap"
+                    heatmapHeaderTitle={heatmapFiltersTitle}
+                    heatmapData={heatmapData}
+                    loading={isHeatmapLoading}
                   />
-                ))}
-              </Box>
-            </Grid>
-          )}
+                </Grid>
+              )}
 
-          {showCharts && isHeatmapView && (
-            <Grid
-              size={{
-                xs: 12,
-                sm: 12,
-                md: 12,
-              }}
-              data-dashboard-export="chart"
-            >
-              <AreaImageCoordinateSelector
-                plan={PLANT_PLAN}
-                mode="heatmap"
-                heatmapHeaderTitle={heatmapFiltersTitle}
-                heatmapData={heatmapData}
-                loading={isHeatmapLoading}
-              />
-            </Grid>
-          )}
+              {showCharts && !isHeatmapView && (
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 12,
+                    md: 6,
+                  }}
+                  data-dashboard-export="chart"
+                >
+                  <Paper sx={{ p: 2 }}>
+                    <StatusChart filters={queryFilters} />
+                  </Paper>
+                </Grid>
+              )}
 
-          {showCharts && !isHeatmapView && (
-            <Grid
-              size={{
-                xs: 12,
-                sm: 12,
-                md: 6,
-              }}
-              data-dashboard-export="chart"
-            >
-              <Paper sx={{ p: 2 }}>
-                <StatusChart filters={queryFilters} />
-              </Paper>
-            </Grid>
-          )}
+              {showCharts && !isHeatmapView && (
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 12,
+                    md: 6,
+                  }}
+                  data-dashboard-export="chart"
+                >
+                  <Paper sx={{ p: 2 }}>
+                    <AreasChart filters={queryFilters} />
+                  </Paper>
+                </Grid>
+              )}
 
-          {showCharts && !isHeatmapView && (
-            <Grid
-              size={{
-                xs: 12,
-                sm: 12,
-                md: 6,
-              }}
-              data-dashboard-export="chart"
-            >
-              <Paper sx={{ p: 2 }}>
-                <AreasChart filters={queryFilters} />
-              </Paper>
-            </Grid>
-          )}
+              {showCharts && !isHeatmapView && (
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 12,
+                    md: shouldHideProjectionCharts ? 12 : 4,
+                  }}
+                  data-dashboard-export="chart"
+                >
+                  <LazyChart height={470} force={renderAllCharts}>
+                    <Paper sx={{ minHeight: 470, p: 2 }}>
+                      <MainTypesChart filters={queryFilters} />
+                    </Paper>
+                  </LazyChart>
+                </Grid>
+              )}
 
-          {showCharts && !isHeatmapView && (
-            <Grid
-              size={{
-                xs: 12,
-                sm: 12,
-                md: shouldHideProjectionCharts ? 12 : 4,
-              }}
-              data-dashboard-export="chart"
-            >
-              <LazyChart height={470} force={renderAllCharts}>
-                <Paper sx={{ minHeight: 470, p: 2 }}>
-                  <MainTypesChart filters={queryFilters} />
-                </Paper>
-              </LazyChart>
-            </Grid>
-          )}
+              {showCharts && !isHeatmapView && !shouldHideProjectionCharts && (
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 12,
+                    md: 8,
+                  }}
+                  data-dashboard-export="chart"
+                >
+                  <LazyChart height={470} force={renderAllCharts}>
+                    <Paper sx={{ minHeight: 470, p: 2 }}>
+                      <SolidGaugeMultiKpiChart filters={queryFilters} />
+                    </Paper>
+                  </LazyChart>
+                </Grid>
+              )}
 
-          {showCharts && !isHeatmapView && !shouldHideProjectionCharts && (
-            <Grid
-              size={{
-                xs: 12,
-                sm: 12,
-                md: 8,
-              }}
-              data-dashboard-export="chart"
-            >
-              <LazyChart height={470} force={renderAllCharts}>
-                <Paper sx={{ minHeight: 470, p: 2 }}>
-                  <SolidGaugeMultiKpiChart filters={queryFilters} />
-                </Paper>
-              </LazyChart>
-            </Grid>
-          )}
+              {showCharts && !isHeatmapView && (
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 6,
+                  }}
+                  data-dashboard-export="chart"
+                >
+                  <LazyChart height={420} force={renderAllCharts}>
+                    <PriorityInterventionChart filters={queryFilters} />
+                  </LazyChart>
+                </Grid>
+              )}
 
-          {showCharts && !isHeatmapView && (
-            <Grid
-              size={{
-                xs: 12,
-                sm: 6,
-                md: 6,
-              }}
-              data-dashboard-export="chart"
-            >
-              <LazyChart height={420} force={renderAllCharts}>
-                <PriorityInterventionChart filters={queryFilters} />
-              </LazyChart>
-            </Grid>
-          )}
+              {showCharts && !isHeatmapView && (
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 6,
+                    md: 6,
+                  }}
+                  data-dashboard-export="chart"
+                >
+                  <LazyChart height={420} force={renderAllCharts}>
+                    <RiskLevelChart filters={queryFilters} />
+                  </LazyChart>
+                </Grid>
+              )}
 
-          {showCharts && !isHeatmapView && (
-            <Grid
-              size={{
-                xs: 12,
-                sm: 6,
-                md: 6,
-              }}
-              data-dashboard-export="chart"
-            >
-              <LazyChart height={420} force={renderAllCharts}>
-                <RiskLevelChart filters={queryFilters} />
-              </LazyChart>
-            </Grid>
-          )}
+              {showCharts && !isHeatmapView && !shouldHideProjectionCharts && (
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 12,
+                    md: 12,
+                  }}
+                  data-dashboard-export="chart"
+                >
+                  <LazyChart height={470} force={renderAllCharts}>
+                    <Paper sx={{ minHeight: 470, p: 2 }}>
+                      <AreaRangeLineChart filters={queryFilters} />
+                    </Paper>
+                  </LazyChart>
+                </Grid>
+              )}
 
-          {showCharts && !isHeatmapView && !shouldHideProjectionCharts && (
-            <Grid
-              size={{
-                xs: 12,
-                sm: 12,
-                md: 12,
-              }}
-              data-dashboard-export="chart"
-            >
-              <LazyChart height={470} force={renderAllCharts}>
-                <Paper sx={{ minHeight: 470, p: 2 }}>
-                  <AreaRangeLineChart filters={queryFilters} />
-                </Paper>
-              </LazyChart>
-            </Grid>
-          )}
+              {showCharts && !isHeatmapView && (
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 12,
+                    md: 6,
+                  }}
+                  data-dashboard-export="chart"
+                >
+                  <LazyChart height={560} force={renderAllCharts}>
+                    <Paper sx={{ minHeight: 560, p: 2 }}>
+                      <PackedBubbleChart filters={queryFilters} />
+                    </Paper>
+                  </LazyChart>
+                </Grid>
+              )}
 
-          {showCharts && !isHeatmapView && (
-            <Grid
-              size={{
-                xs: 12,
-                sm: 12,
-                md: 6,
-              }}
-              data-dashboard-export="chart"
-            >
-              <LazyChart height={560} force={renderAllCharts}>
-                <Paper sx={{ minHeight: 560, p: 2 }}>
-                  <PackedBubbleChart filters={queryFilters} />
-                </Paper>
-              </LazyChart>
-            </Grid>
-          )}
+              {showCharts && !isHeatmapView && (
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 12,
+                    md: 6,
+                  }}
+                  data-dashboard-export="chart"
+                >
+                  <LazyChart height={560} force={renderAllCharts}>
+                    <Paper sx={{ minHeight: 560, p: 2 }}>
+                      <SankeyDiagramChart filters={queryFilters} />
+                    </Paper>
+                  </LazyChart>
+                </Grid>
+              )}
 
-          {showCharts && !isHeatmapView && (
-            <Grid
-              size={{
-                xs: 12,
-                sm: 12,
-                md: 6,
-              }}
-              data-dashboard-export="chart"
-            >
-              <LazyChart height={560} force={renderAllCharts}>
-                <Paper sx={{ minHeight: 560, p: 2 }}>
-                  <SankeyDiagramChart filters={queryFilters} />
-                </Paper>
-              </LazyChart>
-            </Grid>
+              {showCharts && !isHeatmapView && (
+                <Grid
+                  size={{
+                    xs: 12,
+                    sm: 12,
+                    md: 12,
+                  }}
+                  data-dashboard-export="chart"
+                >
+                  <LazyChart height={400} force={renderAllCharts}>
+                    <Paper sx={{ minHeight: 400, p: 2 }}>
+                      <AssignedResponsibleChart filters={queryFilters} />
+                    </Paper>
+                  </LazyChart>
+                </Grid>
+              )}
+            </>
           )}
-
-          {showCharts && !isHeatmapView && (
-            <Grid
-              size={{
-                xs: 12,
-                sm: 12,
-                md: 12,
-              }}
-              data-dashboard-export="chart"
-            >
-              <LazyChart height={400} force={renderAllCharts}>
-                <Paper sx={{ minHeight: 400, p: 2 }}>
-                  <AssignedResponsibleChart filters={queryFilters} />
-                </Paper>
-              </LazyChart>
-            </Grid>
-          )}
-        </>
-      )}
+        </Grid>
+      </Grid>
     </Grid>
   );
 };

@@ -260,7 +260,7 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
           useFlexGap
           sx={{ mt: 1.5, alignItems: "center", flexWrap: "wrap" }}
         >
-          <EvidenceStatusChip status={status} size="small" />
+          <EvidenceStatusChip status={status} size="small" data-shared-element="status" />
           {priorityLabel !== "Sin prioridad" && (
             // Con el tono de su nivel de riesgo, como en el dashboard.
             <StatusChip
