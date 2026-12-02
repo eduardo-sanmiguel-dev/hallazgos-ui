@@ -22,6 +22,17 @@ version_matches() {
   node -e 'try { process.exit(JSON.parse(process.argv[1]).version === process.argv[2] ? 0 : 1) } catch { process.exit(1) }' "$actual" "$expected"
 }
 
+# Cabeceras de seguridad: salen de dist/security-headers.json (scripts/csp.mjs)
+# y las envía scripts/serve.mjs. Se exigen en el build antes del cambio y en la
+# respuesta pública después; nginx no agrega ninguna para "/".
+headers_file_ok() {
+  node -e 'try { const h = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.exit(/script-src/.test(h["Content-Security-Policy"] || "") ? 0 : 1) } catch { process.exit(1) }' "$1/dist/security-headers.json"
+}
+
+serves_csp() {
+  curl -fsS -m 10 -o /dev/null -D - "$1/" 2>/dev/null | grep -qi '^content-security-policy:.*script-src'
+}
+
 # Copia dist/assets (con sus .gz) a la carpeta pública de nginx. Los nombres
 # llevan hash: no chocan y los de versiones anteriores se quedan para las
 # pestañas abiertas; se borran los que no se publican hace ASSETS_KEEP_DAYS.
@@ -53,14 +64,29 @@ publish_assets() {
 restore_previous() {
   echo "Restaurando únicamente la UI anterior..." >&2
   pm2 delete "$PM2_NAME" >/dev/null 2>&1 || true
+  local restored=0 previous="" i
   if node -e 'process.exit(require(process.argv[1]).apps.length ? 0 : 1)' "$METADATA/previous-pm2.json"; then
     pm2 start "$METADATA/previous-pm2.json" --only "$PM2_NAME" --update-env
     pm2 save
+    restored=1
   fi
   if [ -f "$METADATA/previous-ui-version.json" ]; then
+    previous=$(node -p 'require(process.argv[1]).version' "$METADATA/previous-ui-version.json" 2>/dev/null || true)
     cp "$METADATA/previous-ui-version.json" "$STATE_DIR/ui-version.json.tmp"
     mv "$STATE_DIR/ui-version.json.tmp" "$STATE_DIR/ui-version.json"
   fi
+  [ "$restored" = 1 ] || { echo "ERROR: no había una UI anterior que restaurar." >&2; return 1; }
+  # La UI restaurada también se verifica: un rollback roto no debe pasar como OK.
+  [ -n "$previous" ] || { echo "UI anterior iniciada; sin versión registrada para verificarla." >&2; return 0; }
+  for i in $(seq 1 20); do
+    if version_matches "$UI_URL" "$previous" && serves_csp "$UI_URL"; then
+      echo "UI anterior restaurada y verificada (versión $previous)." >&2
+      return 0
+    fi
+    sleep 1
+  done
+  echo "ERROR: la UI restaurada no responde con la versión $previous y su CSP." >&2
+  return 1
 }
 
 on_error() {
@@ -116,11 +142,6 @@ main() {
     if [ -f "$APP_DIR/$file" ]; then cp "$APP_DIR/$file" "$RELEASE/$file"; fi
   done
   pm2 jlist | node "$RELEASE/scripts/pm2-ui-snapshot.mjs" > "$METADATA/previous-pm2.json"
-  if grep -q '/node_modules/next/' "$METADATA/previous-pm2.json"; then
-    # This full backup must exist before the first migration is published.
-    test -f "$STATE_DIR/ui-next-rollback.json"
-    cp "$STATE_DIR/ui-next-rollback.json" "$METADATA/previous-pm2.json"
-  fi
   if [ -f "$STATE_DIR/ui-version.json" ]; then cp "$STATE_DIR/ui-version.json" "$METADATA/previous-ui-version.json"; fi
 
   cd "$RELEASE"
@@ -140,6 +161,7 @@ main() {
   node scripts/upload-sourcemaps.mjs dist "$RELEASE/sourcemaps"
   # Antes del cambio: el HTML nuevo nunca pide assets que nginx aún no tiene.
   publish_assets "$RELEASE"
+  headers_file_ok "$RELEASE" || { echo "El build no generó dist/security-headers.json con CSP" >&2; return 1; }
 
   # PM2 cannot reliably change a Next executable into a different script on reload.
   # Replace only this app after its new release has passed all build checks.
@@ -152,6 +174,7 @@ main() {
     sleep 1
   done
   [ "$ready" = 1 ] || { echo "La UI nueva no pasó la verificación local/HTTPS" >&2; return 1; }
+  serves_csp "$UI_URL" && serves_csp "$PUBLIC_UI_URL" || { echo "La UI nueva responde sin Content-Security-Policy" >&2; return 1; }
   node scripts/publish-ui-version.mjs
   pm2 save
   printf '%s\n' "$RELEASE" > "$STATE_DIR/ui-current-release.tmp"

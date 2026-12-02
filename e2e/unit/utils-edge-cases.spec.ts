@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vite-plus/test";
 
 import { parseApiError } from "../../app/_services/apiError";
 import { catalogKeys } from "../../app/_shared/libs/catalogKeys";
-import { dataURLtoFile } from "../../app/_shared/utils";
+import { baseUrlImage, dataURLtoFile } from "../../app/_shared/utils";
 import { safeNextPath } from "../../app/_shared/utils/nextPath";
 import { periodLabel } from "../../app/_shared/utils/period";
 import { isBotNavigator } from "../../app/_shared/utils/rum";
@@ -123,5 +123,21 @@ describe("parseApiError sin código: tipo por estatus", () => {
     [418, "unknown"],
   ])("%i es %s", (status, kind) => {
     expect(parseApiError(withStatus(status)).kind).toBe(kind);
+  });
+});
+
+describe("URL de imágenes de hallazgos", () => {
+  test("codifica el nombre: no cambia la ruta ni agrega parámetros", () => {
+    expect(baseUrlImage("abc-evidence.webp")).toMatch(
+      /\/static\/images\/evidences\/abc-evidence\.webp$/,
+    );
+    const url = baseUrlImage("../a?b=1#c d.webp");
+    expect(url).toMatch(/\/static\/images\/evidences\/\.\.%2Fa%3Fb%3D1%23c%20d\.webp$/);
+    expect(url).not.toContain("?");
+    expect(url).not.toContain("#");
+  });
+
+  test("las imágenes de semilla usan la imagen local", () => {
+    expect(baseUrlImage("seed-1.jpg")).toBe("/images/sin-imagen.jpg");
   });
 });

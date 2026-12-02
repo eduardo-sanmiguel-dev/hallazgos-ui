@@ -2,7 +2,7 @@ import { redirect, type LoaderFunctionArgs } from "react-router-dom";
 import type { User } from "@interfaces";
 import { NO_EVIDENCE_PERMISSIONS, useUserSessionStore } from "@store";
 import { getQueryClient } from "@shared/libs/queryClient";
-import { loginPathFor, safeNextPath } from "@shared/utils/nextPath";
+import { canonicalPath, loginPathFor, safeNextPath } from "@shared/utils/nextPath";
 import { networkRetryDelay, retryNetworkErrors } from "@shared/utils/networkRetry";
 
 // Se abren sin sesión: páginas legales y el enlace de baja con token de los
@@ -15,9 +15,8 @@ const isPublic = (url: URL) =>
 // HttpOnly cookies stay with the browser. Nest validates identity and permissions.
 export async function sessionLoader({ request }: LoaderFunctionArgs) {
   const url = new URL(request.url);
-  if (url.pathname.length > 1 && url.pathname.endsWith("/")) {
-    return redirect(url.pathname.replace(/\/+$/, "") + url.search);
-  }
+  const canonical = canonicalPath(url.pathname, url.search);
+  if (canonical) return redirect(canonical);
   if (isPublic(url)) return null;
   const apiUrl = import.meta.env.VITE_API_URL;
   const headers = { "Content-Type": "application/json" };

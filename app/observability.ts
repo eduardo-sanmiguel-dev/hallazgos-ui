@@ -9,7 +9,12 @@ import { openobserveRum } from "@openobserve/browser-rum";
 
 import { useUserSessionStore } from "@store";
 import { usePlantSelectionStore } from "@store/plantSelection.store";
-import { isBotNavigator, isLocalHostname, shouldSendRumEvent } from "@shared/utils/rum";
+import {
+  hasSensitiveQuery,
+  isBotNavigator,
+  isLocalHostname,
+  shouldSendRumEvent,
+} from "@shared/utils/rum";
 import { listenInstallPrompt } from "@shared/utils/installPrompt";
 import { syncRumUser } from "@shared/utils/rumUser";
 import { readLastPlant } from "@shared/utils/lastPlant";
@@ -39,8 +44,19 @@ const common = {
 // Bots y navegadores automatizados no se monitorean (ver isBotNavigator).
 const isBot = typeof navigator !== "undefined" && isBotNavigator(navigator);
 const isLocal = typeof location !== "undefined" && isLocalHostname(location.hostname);
+// Enlaces con token (restablecer contraseña, baja de correos): la grabación
+// guarda la URL completa y beforeSend no la alcanza, así que esa carga de la
+// página no se monitorea.
+const hasToken = typeof location !== "undefined" && hasSensitiveQuery(location.search);
 
-if (import.meta.env.MODE === "production" && site && clientToken && !isBot && !isLocal) {
+if (
+  import.meta.env.MODE === "production" &&
+  site &&
+  clientToken &&
+  !isBot &&
+  !isLocal &&
+  !hasToken
+) {
   // Un fallo del monitoreo nunca debe impedir que la app cargue.
   try {
     openobserveRum.init({

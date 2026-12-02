@@ -5,9 +5,40 @@ interface RumEventLike {
   type: string;
   // Otros eventos traen `action` con otra forma (p. ej. solo el id).
   action?: { target?: { name?: string }; [key: string]: unknown };
-  view?: { url?: string };
+  view?: { url?: string; referrer?: string };
+  resource?: { url?: string };
+  error?: { resource?: { url?: string } };
   context?: Record<string, unknown>;
 }
+
+// Parámetros que son credenciales: el token de restablecer contraseña y el de
+// baja de los correos anteriores. Nunca deben llegar a OpenObserve.
+const SENSITIVE_PARAMS = ["token"];
+
+/** ¿La URL lleva un token? En esas páginas no se inicia el monitoreo. */
+export const hasSensitiveQuery = (search: string) => {
+  const params = new URLSearchParams(search);
+  return SENSITIVE_PARAMS.some((name) => params.has(name));
+};
+
+/** La URL sin tokens; si no se puede interpretar, se devuelve igual. */
+export const redactUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    if (!SENSITIVE_PARAMS.some((name) => url.searchParams.has(name))) return value;
+    for (const name of SENSITIVE_PARAMS) url.searchParams.set(name, "REDACTED");
+    return url.toString();
+  } catch {
+    return value;
+  }
+};
+
+const redactEventUrls = (event: RumEventLike) => {
+  if (event.view?.url) event.view.url = redactUrl(event.view.url);
+  if (event.view?.referrer) event.view.referrer = redactUrl(event.view.referrer);
+  if (event.resource?.url) event.resource.url = redactUrl(event.resource.url);
+  if (event.error?.resource?.url) event.error.resource.url = redactUrl(event.error.resource.url);
+};
 
 interface NavigatorLike {
   userAgent: string;
@@ -41,10 +72,12 @@ const LOCAL_HOSTNAME =
 export const isLocalHostname = (hostname: string) => LOCAL_HOSTNAME.test(hostname);
 
 /**
- * `beforeSend` del RUM: los trazos de una firma no son interacciones, se
- * descartan para que no marquen la sesión como "frustrada" (rage click).
+ * `beforeSend` del RUM: quita los tokens de las URLs de todo evento, y los
+ * trazos de una firma no son interacciones: se descartan para que no marquen
+ * la sesión como "frustrada" (rage click).
  */
 export const shouldSendRumEvent = (event: RumEventLike, context?: unknown) => {
+  redactEventUrls(event);
   if (event.type !== "action") return true;
   const name = event.action?.target?.name;
   if (name === constants.rum.ignoredClickName) return false;

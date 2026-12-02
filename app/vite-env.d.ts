@@ -6,4 +6,7 @@ interface ImportMetaEnv {
   readonly VITE_OPENOBSERVE_SITE: string;
   readonly VITE_OPENOBSERVE_CLIENT_TOKEN: string;
   readonly VITE_OPENOBSERVE_ORG: string;
+  // Solo con valor en modo development (scripts/dev-login.mjs).
+  readonly VITE_DEV_LOGIN_EMAIL: string;
+  readonly VITE_DEV_LOGIN_PASSWORD: string;
 }

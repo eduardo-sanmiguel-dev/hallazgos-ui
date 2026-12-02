@@ -67,8 +67,6 @@ import {
   usePrefetchDashboardCharts,
 } from "./_components/useDashboardSummary";
 
-const restrictedDashboardEmail = "glora@hadainternational.com";
-
 // "Ampliar el periodo" del aviso sin hallazgos: un atajo del control de
 // periodo (antes, 90 días sueltos).
 const WIDER_PRESET = "last3";
@@ -164,7 +162,9 @@ const DashboardPage = () => {
 
   const manufacturingPlants = useUserSessionStore((state) => state.manufacturingPlants || []);
 
-  const email = useUserSessionStore((state) => state.email);
+  // Cuentas especiales: el API calcula los indicadores (antes, correos fijos aquí).
+  const hdsOnly = useUserSessionStore((state) => state.hdsOnly ?? false);
+  const restrictedDashboard = useUserSessionStore((state) => state.restrictedDashboard ?? false);
   const userId = useUserSessionStore((state) => state.id);
 
   // La sesión ya está restaurada: proponer planta y periodo una vez, sin pisar
@@ -203,7 +203,7 @@ const DashboardPage = () => {
   const mainTypes = useMainTypes().data ?? EMPTY_CATALOG;
   const excludedMainTypeNames = ["Comportamiento inseguro", "Condición insegura"];
   const availableMainTypes = mainTypes.filter((item) =>
-    restrictedDashboardEmail === email ? !excludedMainTypeNames.includes(item.name) : true,
+    restrictedDashboard ? !excludedMainTypeNames.includes(item.name) : true,
   );
 
   const handlePlantChange = (event: SelectChangeEvent<string>) => {
@@ -536,7 +536,7 @@ const DashboardPage = () => {
     setIsDownloadingPdfReport(false);
   };
 
-  if (email === "cosmeticostrujillo0023@gmail.com") {
+  if (hdsOnly) {
     return window.location.replace("/hds");
   }
 

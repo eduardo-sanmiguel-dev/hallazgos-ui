@@ -2,10 +2,13 @@ import Highcharts from "highcharts/esm/highcharts.src.js";
 import { lighten, useTheme } from "@mui/material/styles";
 import type { Theme } from "@mui/material/styles";
 
+import { restrictChartMarkup } from "@shared/libs/highchartsMarkup";
 import { patchSeriesSetData } from "@shared/libs/highchartsSeriesData";
 
 // Evita que seleccionar un segmento de una dona truene tras actualizar datos.
 patchSeriesSetData(Highcharts as unknown as Parameters<typeof patchSeriesSetData>[0]);
+// Nombres capturados por usuarios en tooltips y títulos: sin ligas ni imágenes externas.
+restrictChartMarkup(Highcharts.AST);
 
 // Paletas de series que ya usaba el sistema en cada modo.
 const SERIES_COLORS = {

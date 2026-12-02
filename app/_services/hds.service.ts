@@ -35,9 +35,14 @@ const downloadFile = async (name: string) => {
   const file = new Blob([data], { type: "application/pdf" });
   const fileURL = URL.createObjectURL(file);
 
-  // Abrir en nueva pestaña
+  // Abrir en nueva pestaña. Se libera después: la pestaña ya lo cargó y cada
+  // apertura dejaba el PDF en memoria hasta cerrar la app.
   window.open(fileURL, "_blank");
+  setTimeout(() => URL.revokeObjectURL(fileURL), HDS_BLOB_TTL_MS);
 };
+
+/** Tiempo que el PDF abierto sigue disponible en memoria. */
+export const HDS_BLOB_TTL_MS = 60_000;
 
 interface UploadOptions {
   onUploadProgress?: (event: AxiosProgressEvent) => void;

@@ -3,17 +3,26 @@ import { createReadStream } from "node:fs";
 import { constants, createBrotliCompress, createGzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { realpath, stat } from "node:fs/promises";
-import { resolve, extname, sep } from "node:path";
+import { resolve, extname, relative, sep } from "node:path";
 import { readFile } from "node:fs/promises";
 import { SECURITY_HEADERS_FILE } from "./csp.mjs";
 
 // Optional PM2 server; dist can also be served directly by Nginx.
 const root = await realpath(resolve(process.env.UI_DIST_DIR || "dist"));
-// CSP y demás cabeceras de seguridad que dejó el build (scripts/csp.mjs). Un
-// build anterior no las trae: se sirve igual que antes.
-const securityHeaders = await readFile(resolve(root, SECURITY_HEADERS_FILE), "utf8")
+// CSP y demás cabeceras de seguridad que dejó el build (scripts/csp.mjs). En
+// producción son obligatorias: sin ellas el proceso no arranca, en lugar de
+// servir sin CSP ni HSTS sin que nadie lo note. Fuera de producción (pruebas,
+// dist sin el archivo) se sirve sin ellas.
+const loadedHeaders = await readFile(resolve(root, SECURITY_HEADERS_FILE), "utf8")
   .then((text) => JSON.parse(text))
-  .catch(() => ({}));
+  .catch(() => null);
+if (!loadedHeaders?.["Content-Security-Policy"] && process.env.NODE_ENV === "production") {
+  console.error(
+    `Falta ${SECURITY_HEADERS_FILE} con Content-Security-Policy en ${root}: no se inicia el servidor.`,
+  );
+  process.exit(1);
+}
+const securityHeaders = loadedHeaders ?? {};
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -101,7 +110,10 @@ const server = createServer(async (req, res) => {
     res.setHeader("Content-Type", mime[extname(actual)] || "application/octet-stream");
     res.setHeader("X-Content-Type-Options", "nosniff");
     for (const [name, value] of Object.entries(securityHeaders)) res.setHeader(name, value);
-    const cache = cacheControl(pathname, actual);
+    // Según el archivo que se entrega, no según la URL pedida: "/assets%2F..%2Findex.html"
+    // es index.html y no debe quedar en caché como un asset inmutable.
+    const served = `/${relative(root, actual).split(sep).join("/")}`;
+    const cache = cacheControl(served, actual);
     res.setHeader("Cache-Control", cache);
     if (cache !== NO_STORE) {
       const etag = etagOf(info);

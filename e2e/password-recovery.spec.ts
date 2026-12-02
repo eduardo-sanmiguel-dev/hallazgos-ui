@@ -84,7 +84,11 @@ test.describe("Contraseña", () => {
     expect(writes).toEqual([]);
 
     await email.fill("e2e@example.com");
+    const historyBefore = await page.evaluate(() => history.length);
     await submitExpecting(page, send, "E2E listo");
+    // Sale del enlace con replace: "Atrás" no regresa a la URL con el token.
+    await expect(page).not.toHaveURL(/token=/);
+    expect(await page.evaluate(() => history.length)).toBe(historyBefore);
     expect(writes).toEqual([
       {
         method: "POST",

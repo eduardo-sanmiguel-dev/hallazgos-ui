@@ -9,7 +9,6 @@ import { Box } from "@mui/material";
 
 import { AuthService } from "@services";
 import { notify, isValidEmail } from "@shared/utils";
-import { constants } from "@constants";
 
 interface Props {
   setForgotPassword: (value: boolean) => void;
@@ -25,9 +24,7 @@ const FormForgotPassword = ({ setForgotPassword }: Props) => {
   });
   const isLoading = forgotMutation.isPending;
   const initialFocus = useInitialFocus<HTMLInputElement>();
-  const [email, setEmail] = useState(
-    import.meta.env.MODE === constants.environments.development ? "eduardo-266@hotmail.com" : "",
-  );
+  const [email, setEmail] = useState(import.meta.env.VITE_DEV_LOGIN_EMAIL);
 
   const login = async () => {
     const emailClear = email.trim();

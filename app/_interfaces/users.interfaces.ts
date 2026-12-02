@@ -28,6 +28,10 @@ export interface User {
   isGembaWalkObserver?: boolean;
   /** Solo en el usuario en sesión: si puede usar EPP e inspección de extintores. */
   eppAccess?: boolean;
+  /** Cuenta que solo consulta HDS (navegación), calculado por el API. */
+  hdsOnly?: boolean;
+  /** Dashboard sin tipos inseguros para esta cuenta, calculado por el API. */
+  restrictedDashboard?: boolean;
 }
 
 /** POST /mail-preferences(/lookup): la cuenta del enlace de baja. */

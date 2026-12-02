@@ -32,4 +32,8 @@ export interface UserSession {
    * autorizado), calculado por el API.
    */
   eppAccess?: boolean;
+  /** Cuenta que solo consulta HDS (navegación), calculado por el API. */
+  hdsOnly?: boolean;
+  /** Dashboard sin tipos inseguros para esta cuenta, calculado por el API. */
+  restrictedDashboard?: boolean;
 }

@@ -72,13 +72,21 @@ test("hallazgos: Actualizar vuelve a consultar la lista", async ({ page }) => {
   await reload;
 });
 
-test("HDS: 'Ver archivo' abre el PDF en otra pestaña", async ({ page }) => {
+test("HDS: 'Ver archivo' abre el PDF en otra pestaña y luego lo libera", async ({ page }) => {
+  await page.clock.install();
   await page.addInitScript(() => {
-    (window as unknown as { opened: string[] }).opened = [];
+    const track = window as unknown as { opened: string[]; revoked: string[] };
+    track.opened = [];
+    track.revoked = [];
     window.open = ((url: string) => {
-      (window as unknown as { opened: string[] }).opened.push(url);
+      track.opened.push(url);
       return null;
     }) as typeof window.open;
+    const revoke = URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL = (url: string) => {
+      track.revoked.push(url);
+      revoke(url);
+    };
   });
   await mockGet(
     page,
@@ -109,6 +117,13 @@ test("HDS: 'Ver archivo' abre el PDF en otra pestaña", async ({ page }) => {
     .poll(() => page.evaluate(() => (window as unknown as { opened: string[] }).opened))
     .toEqual([expect.stringMatching(/^blob:/)]);
   expect(downloads).toEqual(["E2E ACEITE.pdf"]);
+
+  // Un minuto después el PDF se libera de la memoria de la app.
+  const [opened] = await page.evaluate(() => (window as unknown as { opened: string[] }).opened);
+  await page.clock.runFor(60_000);
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { revoked: string[] }).revoked))
+    .toContain(opened);
 });
 
 test("inspecciones: una de hoy permite agregar más evaluaciones", async ({ page }) => {

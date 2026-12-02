@@ -50,15 +50,15 @@ import { ROLE_ADMINISTRADOR } from "@shared/constants";
 import { primaryTextColor } from "../../theme";
 import { useGembaWalkAccess } from "@hooks/useGembaWalkAccess";
 
-// Cuenta que en la navegación principal solo tiene acceso a HDS.
-const HDS_ONLY_EMAIL = "cosmeticostrujillo0023@gmail.com";
-
 interface MenuContext {
   isAdmin: boolean;
   email: string;
   // EPP e inspección de extintores: lo calcula el API (administrador o
   // correo autorizado). Quien lo tiene sin ser administrador no ve HDS.
   eppAccess: boolean;
+  // Cuenta que en la navegación principal solo tiene HDS: lo calcula el API
+  // (antes el correo iba en el JavaScript público).
+  hdsOnly: boolean;
   isGembaWalkObserver: boolean;
 }
 
@@ -323,8 +323,7 @@ const visibleSections = (sections: MenuSection[], ctx: MenuContext) =>
     }))
     .filter((section) => section.entries.length);
 
-const sectionsFor = (email: string) =>
-  email === HDS_ONLY_EMAIL ? HDS_ONLY_SECTIONS : MENU_SECTIONS;
+const sectionsFor = (hdsOnly: boolean) => (hdsOnly ? HDS_ONLY_SECTIONS : MENU_SECTIONS);
 
 const flattenLinks = (sections: MenuSection[]) =>
   sections.flatMap((section) =>
@@ -333,9 +332,14 @@ const flattenLinks = (sections: MenuSection[]) =>
 
 const ALL_LINKS = flattenLinks(MENU_SECTIONS);
 
-// `/epp` es dueño de `/epp` y `/epp/...`, no de `/eppx`.
-const ownsPath = (url: string, pathname: string) =>
-  pathname === url || pathname.startsWith(`${url}/`);
+// `/epp` es dueño de `/epp` y `/epp/...`, no de `/eppx`. Sin distinguir
+// mayúsculas, igual que el router: `/CIAEL` abre la misma página que `/ciael`
+// y no debe saltarse el control de acceso.
+const ownsPath = (url: string, pathname: string) => {
+  const path = pathname.toLowerCase();
+  const owner = url.toLowerCase();
+  return path === owner || path.startsWith(`${owner}/`);
+};
 
 export type RouteAccessContext = MenuContext;
 
@@ -384,7 +388,7 @@ export const canAccessPath = (pathname: string, ctx: RouteAccessContext) => {
   const owner = menuOwnerOf(pathname);
   if (!owner) return true;
 
-  return flattenLinks(visibleSections(sectionsFor(ctx.email), ctx)).some(
+  return flattenLinks(visibleSections(sectionsFor(ctx.hdsOnly), ctx)).some(
     (link) => link.url === owner.url,
   );
 };
@@ -392,7 +396,7 @@ export const canAccessPath = (pathname: string, ctx: RouteAccessContext) => {
 // Primera página del menú que el usuario puede ver (inicio alternativo para
 // quien no tiene acceso al dashboard).
 export const firstAccessiblePath = (ctx: RouteAccessContext) =>
-  flattenLinks(visibleSections(sectionsFor(ctx.email), ctx))[0]?.url ?? "/dashboard";
+  flattenLinks(visibleSections(sectionsFor(ctx.hdsOnly), ctx))[0]?.url ?? "/dashboard";
 
 const isLinkSelected = (link: MenuLinkConfig, pathname: string) =>
   link.isSelected ? link.isSelected(pathname) : pathname.startsWith(link.url);
@@ -688,14 +692,16 @@ export const MainListItems = ({
   const role = useUserSessionStore((state) => state.role);
   const email = useUserSessionStore((state) => state.email);
   const eppAccess = useUserSessionStore((state) => state.eppAccess ?? false);
+  const hdsOnly = useUserSessionStore((state) => state.hdsOnly ?? false);
   const pathname = usePathname();
 
   const isAdmin = role === ROLE_ADMINISTRADOR;
 
-  const sections = visibleSections(sectionsFor(email), {
+  const sections = visibleSections(sectionsFor(hdsOnly), {
     isAdmin,
     email,
     eppAccess,
+    hdsOnly,
     isGembaWalkObserver,
   });
 

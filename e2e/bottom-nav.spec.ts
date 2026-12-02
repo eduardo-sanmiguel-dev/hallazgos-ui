@@ -16,11 +16,13 @@ const asUser = async (
     role = "General",
     observer = false,
     eppAccess = false,
+    hdsOnly = false,
   }: {
     email: string;
     role?: string;
     observer?: boolean;
     eppAccess?: boolean;
+    hdsOnly?: boolean;
   },
 ) => {
   await mockGet(page, "/users/get-information-current-user", {
@@ -32,6 +34,7 @@ const asUser = async (
     manufacturingPlants: [{ id: 1, name: "Planta" }],
     zones: [],
     eppAccess,
+    hdsOnly,
   });
   await mockGet(page, "/gemba-walk/walks/access", { isObserver: observer });
 };
@@ -113,7 +116,7 @@ test.describe("Navegación inferior en celular", () => {
   }
 
   test("el usuario solo-HDS no tiene barra", async ({ page }) => {
-    await asUser(page, { email: "cosmeticostrujillo0023@gmail.com" });
+    await asUser(page, { email: "e2e-hds@example.com", hdsOnly: true });
     await page.goto("/hds");
     await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
     await expect(nav(page)).toHaveCount(0);

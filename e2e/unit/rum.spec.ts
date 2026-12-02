@@ -3,7 +3,13 @@ import { createStore } from "zustand/vanilla";
 
 import { SELECTED_PLANT_CONTEXT, syncRumUser, type RumUser } from "../../app/_shared/utils/rumUser";
 
-import { isBotNavigator, isLocalHostname, shouldSendRumEvent } from "../../app/_shared/utils/rum";
+import {
+  hasSensitiveQuery,
+  isBotNavigator,
+  isLocalHostname,
+  redactUrl,
+  shouldSendRumEvent,
+} from "../../app/_shared/utils/rum";
 
 describe("RUM: identidad del usuario", () => {
   const PLANTS = [
@@ -201,6 +207,39 @@ describe("RUM: eventos que se envían", () => {
     for (const type of ["view", "error", "resource", "long_task"]) {
       expect(shouldSendRumEvent({ type })).toBe(true);
     }
+  });
+});
+
+describe("RUM: tokens fuera de la telemetría", () => {
+  const RESET = "https://comportarte.com/?token=jwt.secreto&x=1";
+  const UNSUBSCRIBE = "https://comportarte.com/unsubscribe?token=7.hmac";
+
+  test("quita el token de las URLs de vistas, recursos, errores y acciones", () => {
+    const view = { type: "view", view: { url: RESET, referrer: UNSUBSCRIBE } };
+    const resource = { type: "resource", view: { url: RESET }, resource: { url: UNSUBSCRIBE } };
+    const error = { type: "error", view: { url: RESET }, error: { resource: { url: RESET } } };
+    const action = { type: "action", view: { url: UNSUBSCRIBE }, action: { type: "custom" } };
+    for (const event of [view, resource, error, action]) {
+      expect(shouldSendRumEvent(event)).toBe(true);
+      const serialized = JSON.stringify(event);
+      expect(serialized, event.type).not.toContain("secreto");
+      expect(serialized, event.type).not.toContain("hmac");
+    }
+    expect(view.view.url).toBe("https://comportarte.com/?token=REDACTED&x=1");
+    expect(view.view.referrer).toBe("https://comportarte.com/unsubscribe?token=REDACTED");
+  });
+
+  test("deja igual las URLs sin token o que no se pueden interpretar", () => {
+    for (const url of ["https://comportarte.com/hallazgos?evidenceId=1", "no es url", ""]) {
+      expect(redactUrl(url), url).toBe(url);
+    }
+  });
+
+  test("las páginas abiertas con token no se monitorean", () => {
+    expect(hasSensitiveQuery("?token=abc")).toBe(true);
+    expect(hasSensitiveQuery("?x=1&token=")).toBe(true);
+    expect(hasSensitiveQuery("?evidenceId=1")).toBe(false);
+    expect(hasSensitiveQuery("")).toBe(false);
   });
 });
 

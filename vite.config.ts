@@ -5,6 +5,7 @@ import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import babel from "@rolldown/plugin-babel";
 import manifest from "./app/manifest";
 import { SECURITY_HEADERS_FILE, securityHeaders } from "./scripts/csp.mjs";
+import { devLoginEnv } from "./scripts/dev-login.mjs";
 import tsconfig from "./tsconfig.json";
 
 export default defineConfig(({ mode }) => {
@@ -21,6 +22,8 @@ export default defineConfig(({ mode }) => {
     VITE_OPENOBSERVE_CLIENT_TOKEN:
       env.VITE_OPENOBSERVE_CLIENT_TOKEN ?? env.NEXT_PUBLIC_OPENOBSERVE_CLIENT_TOKEN ?? "",
     VITE_OPENOBSERVE_ORG: env.VITE_OPENOBSERVE_ORG ?? env.NEXT_PUBLIC_OPENOBSERVE_ORG ?? "default",
+    // Prellenado del login: vacío fuera de development (ver scripts/dev-login.mjs).
+    ...devLoginEnv(mode, env),
   };
   return {
     envPrefix: [],

@@ -31,6 +31,23 @@ test("abre el detalle del hallazgo enlazado una sola vez", async ({ page }) => {
   await expect(detail(page, id)).toBeHidden();
 });
 
+test("con sesión, ?next= con segmentos /./ no saca de la app (redirección abierta)", async ({
+  page,
+  baseURL,
+}) => {
+  const external: string[] = [];
+  await page.route(
+    (url) => url.hostname === "example.invalid",
+    (route) => {
+      external.push(route.request().url());
+      return route.abort();
+    },
+  );
+  await page.goto("/?next=/.//example.invalid");
+  await expect(page).toHaveURL(`${baseURL}/dashboard`);
+  expect(external).toEqual([]);
+});
+
 test.describe("sin sesión", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 

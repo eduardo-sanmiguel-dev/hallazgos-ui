@@ -19,7 +19,6 @@ import { Link } from "@mui/material";
 import { Grid } from "@mui/material";
 
 import { AuthService } from "@services";
-import { constants } from "@constants";
 import { notify, isValidEmail } from "@shared/utils";
 import { NEXT_PARAM, safeNextPath } from "@shared/utils/nextPath";
 
@@ -39,12 +38,8 @@ const FormLogin = ({ setForgotPassword }: Props) => {
   };
 
   const initialFocus = useInitialFocus<HTMLInputElement>();
-  const [email, setEmail] = useState(
-    import.meta.env.MODE === constants.environments.development ? "eduardo-266@hotmail.com" : "",
-  );
-  const [password, setPassword] = useState(
-    import.meta.env.MODE === constants.environments.development ? "12345" : "",
-  );
+  const [email, setEmail] = useState(import.meta.env.VITE_DEV_LOGIN_EMAIL);
+  const [password, setPassword] = useState(import.meta.env.VITE_DEV_LOGIN_PASSWORD);
 
   const router = useRouter();
   // Ruta pedida antes de iniciar sesión (enlace de un correo); si no, el

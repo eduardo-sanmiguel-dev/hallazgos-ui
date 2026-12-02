@@ -8,7 +8,13 @@ import { trackPageErrors } from "./support/ui";
 // se ve "sin acceso" en vez de una pantalla vacía o con errores. Solo es UI;
 // el API sigue validando cada petición. La sesión se simula.
 
-const asUser = async (page: Page, email: string, role = "General", eppAccess = false) => {
+const asUser = async (
+  page: Page,
+  email: string,
+  role = "General",
+  eppAccess = false,
+  hdsOnly = false,
+) => {
   await mockGet(page, "/users/get-information-current-user", {
     id: 7301,
     name: "E2E Acceso",
@@ -18,6 +24,7 @@ const asUser = async (page: Page, email: string, role = "General", eppAccess = f
     manufacturingPlants: [{ id: 1, name: "Planta" }],
     zones: [],
     eppAccess,
+    hdsOnly,
   });
 };
 
@@ -30,6 +37,9 @@ test.describe("Acceso por URL directa", () => {
     "/employees",
     "/ics",
     "/ciael",
+    // Las rutas no distinguen mayúsculas: el guard tampoco.
+    "/CIAEL",
+    "/Users/Form",
     "/epp",
     "/gemba-walk/zones/form",
     "/business-intelligence/epp",
@@ -77,7 +87,7 @@ test.describe("Acceso por URL directa", () => {
   });
 
   test("el usuario de HDS vuelve a HDS desde una página sin acceso", async ({ page }) => {
-    await asUser(page, "cosmeticostrujillo0023@gmail.com");
+    await asUser(page, "e2e-hds@example.com", "General", false, true);
     await page.goto("/hallazgos");
     await expect(noAccess(page)).toBeVisible();
     await page.getByRole("link", { name: "Ir al inicio" }).click();

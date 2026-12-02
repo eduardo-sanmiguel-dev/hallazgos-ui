@@ -111,6 +111,13 @@ test("cachea assets con hash y no responde HTML para assets inexistentes", async
     expect((await fetch(origin + path)).status).toBe(404);
   }
 });
+test("la caché depende del archivo entregado, no de la URL pedida", async () => {
+  // "/assets/.." codificado termina en index.html: nunca como asset inmutable.
+  const response = await fetch(`${origin}/assets%2F..%2Findex.html`);
+  expect(response.status).toBe(200);
+  expect(await response.text()).toContain('id="root"');
+  expect(response.headers.get("cache-control")).toBe("no-store");
+});
 test("el HTML y la versión del deploy no llevan validadores (siempre se descargan)", async () => {
   for (const path of ["/", "/deployment-version.json"]) {
     const response = await fetch(origin + path, { headers: { "If-None-Match": "*" } });

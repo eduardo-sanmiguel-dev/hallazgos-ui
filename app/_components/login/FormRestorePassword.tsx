@@ -11,19 +11,12 @@ import { Box } from "@mui/material";
 
 import { notify, isValidEmail } from "@shared/utils";
 import { AuthService } from "@services";
-import { constants } from "@constants";
 
 const FormRestorePassword = () => {
   const initialFocus = useInitialFocus<HTMLInputElement>();
-  const [email, setEmail] = useState(
-    import.meta.env.MODE === constants.environments.development ? "eduardo-266@hotmail.com" : "",
-  );
-  const [password, setPassword] = useState(
-    import.meta.env.MODE === constants.environments.development ? "123" : "",
-  );
-  const [passwordConfirm, setPasswordConfirm] = useState(
-    import.meta.env.MODE === constants.environments.development ? "123" : "",
-  );
+  const [email, setEmail] = useState(import.meta.env.VITE_DEV_LOGIN_EMAIL);
+  const [password, setPassword] = useState(import.meta.env.VITE_DEV_LOGIN_PASSWORD);
+  const [passwordConfirm, setPasswordConfirm] = useState(import.meta.env.VITE_DEV_LOGIN_PASSWORD);
 
   const router = useRouter();
   // Token del enlace del correo (?token=...): el API lo exige.
@@ -33,7 +26,8 @@ const FormRestorePassword = () => {
     mutationFn: AuthService.loginRestorePassword,
     onSuccess: ({ message }) => {
       notify(message, true);
-      router.push("/dashboard");
+      // replace: "Atrás" no vuelve al enlace con el token (ya no sirve).
+      router.replace("/dashboard");
     },
   });
   // El spinner sigue mientras navega al dashboard.

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 
-import { loginPathFor, safeNextPath } from "../../app/_shared/utils/nextPath";
+import { canonicalPath, loginPathFor, safeNextPath } from "../../app/_shared/utils/nextPath";
 
 // Ruta de regreso después del login (`/?next=`): solo rutas de la app.
 
@@ -15,6 +15,12 @@ describe("Ruta de regreso al iniciar sesión", () => {
       "https://otro.sitio/hallazgos",
       "//otro.sitio",
       "/\\otro.sitio",
+      // Segmentos "." / ".." que al normalizar dejan "//otro.sitio".
+      "/.//otro.sitio",
+      "/..//otro.sitio",
+      "/%2e//otro.sitio",
+      "/.\\/otro.sitio",
+      "/hallazgos/..//otro.sitio",
       "javascript:alert(1)",
       "hallazgos",
       "/",
@@ -31,5 +37,31 @@ describe("Ruta de regreso al iniciar sesión", () => {
       "/?next=%2Fhallazgos%3FevidenceId%3D42",
     );
     expect(loginPathFor("/", "")).toBe("/");
+  });
+});
+
+describe("Ruta canónica (diagonales al inicio y al final)", () => {
+  test("quita las diagonales finales y conserva la búsqueda", () => {
+    expect(canonicalPath("/hallazgos/", "?evidenceId=1")).toBe("/hallazgos?evidenceId=1");
+    expect(canonicalPath("/zones/form///", "")).toBe("/zones/form");
+  });
+
+  test("deja igual una ruta que ya es canónica", () => {
+    for (const pathname of ["/", "/hallazgos", "/zones/form"]) {
+      expect(canonicalPath(pathname, "?x=1"), pathname).toBeNull();
+    }
+  });
+
+  test("nunca devuelve una ruta de otro sitio (//sitio)", () => {
+    for (const [pathname, expected] of [
+      ["//otro.sitio/", "/otro.sitio"],
+      ["///otro.sitio//", "/otro.sitio"],
+      ["//otro.sitio", "/otro.sitio"],
+      ["//", "/"],
+    ]) {
+      const result = canonicalPath(pathname, "?a=1");
+      expect(result, pathname).toBe(`${expected}?a=1`);
+      expect(new URL(result!, "http://app.local").origin).toBe("http://app.local");
+    }
   });
 });

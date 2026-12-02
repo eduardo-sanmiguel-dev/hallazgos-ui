@@ -4,10 +4,17 @@ import { mockGet } from "./support/api";
 import { expect, test } from "./support/fixtures";
 import { openFilters, sessionPlants } from "./support/ui";
 
-// Usuarios con reglas especiales por correo (solo HDS, EPP, dashboard
-// restringido) y fallas al consultar permisos. La sesión se simula.
+// Usuarios con reglas especiales (solo HDS, EPP, dashboard restringido) y
+// fallas al consultar permisos. El API calcula los indicadores; la sesión se
+// simula.
 
-const asUser = async (page: Page, email: string, role = "General", eppAccess = false) => {
+const asUser = async (
+  page: Page,
+  email: string,
+  role = "General",
+  eppAccess = false,
+  flags: { hdsOnly?: boolean; restrictedDashboard?: boolean } = {},
+) => {
   await mockGet(page, "/users/get-information-current-user", {
     id: 7201,
     name: "E2E Especial",
@@ -17,6 +24,7 @@ const asUser = async (page: Page, email: string, role = "General", eppAccess = f
     manufacturingPlants: [{ id: 1, name: "Planta" }],
     zones: [],
     eppAccess,
+    ...flags,
   });
 };
 
@@ -24,7 +32,7 @@ const nav = (page: Page) => page.getByRole("navigation", { name: "Menú principa
 
 test.describe("Usuarios especiales", () => {
   test("el usuario de HDS solo ve HDS y el dashboard lo redirige", async ({ page }) => {
-    await asUser(page, "cosmeticostrujillo0023@gmail.com");
+    await asUser(page, "e2e-hds@example.com", "General", false, { hdsOnly: true });
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/hds$/);
     await page.getByRole("button", { name: "Abrir menú" }).click();
@@ -46,7 +54,9 @@ test.describe("Usuarios especiales", () => {
   });
 
   test("el dashboard restringido oculta clasificaciones de comportamiento", async ({ page }) => {
-    await asUser(page, "glora@hadainternational.com", "Administrador");
+    await asUser(page, "e2e-dashboard@example.com", "Administrador", false, {
+      restrictedDashboard: true,
+    });
     await page.goto("/dashboard");
     await openFilters(page);
     await page.getByRole("combobox", { name: "Clasificación" }).click();

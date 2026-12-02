@@ -45,7 +45,9 @@ export const baseUrlImage = (image: string, path?: string) => {
   }
 
   const apiBaseUrl = import.meta.env.VITE_API_ORIGIN;
-  const url = `${apiBaseUrl}${path}${image}`;
+  // Codificado: un nombre con "?", "#" o "/" no cambia la ruta ni agrega
+  // parámetros (la API decodifica antes de buscar el archivo).
+  const url = `${apiBaseUrl}${path}${encodeURIComponent(image)}`;
 
   if (image.startsWith("seed")) {
     return "/images/sin-imagen.jpg";

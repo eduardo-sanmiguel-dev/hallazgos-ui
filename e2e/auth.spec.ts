@@ -14,6 +14,24 @@ test.describe("Sesión", () => {
     await expect(page.getByRole("button", { name: "Iniciar" })).toBeVisible();
   });
 
+  test("una ruta con // al inicio no saca de la app (redirección abierta)", async ({
+    page,
+    baseURL,
+  }) => {
+    const external: string[] = [];
+    await page.route(
+      (url) => url.hostname === "example.invalid",
+      (route) => {
+        external.push(route.request().url());
+        return route.abort();
+      },
+    );
+    await page.goto(`${baseURL}//example.invalid/`);
+    await expect(page).toHaveURL(`${baseURL}/?next=%2Fexample.invalid`);
+    await expect(page.getByRole("button", { name: "Iniciar" })).toBeVisible();
+    expect(external).toEqual([]);
+  });
+
   test("el logo es el título del inicio de sesión (lector de pantalla)", async ({ page }) => {
     await page.goto("/");
     await expect(
@@ -28,7 +46,7 @@ test.describe("Sesión", () => {
     });
 
     await page.goto("/");
-    // En desarrollo el formulario viene prellenado: se vacía.
+    // Con VITE_DEV_LOGIN_* en .env.development el formulario viene prellenado: se vacía.
     await page.getByLabel("Correo Electrónico").fill("");
     await page.getByLabel("Contraseña", { exact: true }).fill("");
     await page.getByRole("button", { name: "Iniciar" }).click();
