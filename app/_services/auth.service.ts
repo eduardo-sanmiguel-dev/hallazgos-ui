@@ -1,10 +1,13 @@
 import axiosWrapper from "./axiosWrapper";
 import { getQueryClient } from "@shared/libs/queryClient";
 import { useUserSessionStore } from "@store";
+import { announceSessionChange } from "@shared/utils/sessionSync";
 
 function clearSession() {
   getQueryClient().clear();
   useUserSessionStore.getState().resetSession();
+  // Otro usuario en este navegador: las demás pestañas se recargan.
+  announceSessionChange();
 }
 
 interface PayloadLogin {
@@ -45,6 +48,7 @@ const forgotPassword = async (email: string) => {
 // datos, ya sin sesión.
 const logout = async () => {
   const { data } = await api.post<{ message: string }>("/logout");
+  announceSessionChange();
   return data;
 };
 
@@ -52,6 +56,7 @@ const logout = async () => {
 // API invalida todos sus tokens.
 const logoutAll = async () => {
   const { data } = await api.post<{ message: string }>("/logout-all");
+  announceSessionChange();
   return data;
 };
 

@@ -80,6 +80,30 @@ test.describe("Sesión", () => {
     await expect(page).toHaveURL(/\/\?next=%2Fdashboard$/);
   });
 
+  // Misma cookie para todas las pestañas: al iniciar o cerrar sesión en una,
+  // las demás se recargan con la sesión vigente (antes seguían mostrando al
+  // usuario anterior mientras la API guardaba con la cookie nueva).
+  test("iniciar y cerrar sesión en una pestaña actualiza las demás", async ({ page, context }) => {
+    const { email, password } = e2eCredentials();
+    const other = await context.newPage();
+    await other.goto("/");
+    await expect(other.getByRole("button", { name: "Iniciar" })).toBeVisible();
+
+    await loginWithForm(page, email, password);
+    await expectLoggedIn(page);
+    // La otra pestaña, que estaba en el inicio de sesión, entra sola.
+    await expectLoggedIn(other);
+
+    await other.goto("/hallazgos");
+    await expect(other.getByRole("heading", { level: 1, name: "Hallazgos" })).toBeVisible();
+    await page.getByRole("button", { name: /^Cuenta de / }).click();
+    await page.getByRole("menuitem", { name: "Cerrar sesión" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    // Y al cerrar sesión, la otra vuelve al inicio de sesión sin que nadie la toque.
+    await expect(other).toHaveURL(/\/\?next=%2Fhallazgos$/, { timeout: 15_000 });
+    await expect(other.getByRole("button", { name: "Iniciar" })).toBeVisible();
+  });
+
   // El API real invalidaría también la sesión guardada que usan las demás
   // pruebas en paralelo: aquí se intercepta y se prueba el UI. La
   // revocación real la cubre hallazgos-api (test/db/auth.db-spec.ts).
