@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { captureWrites, mockGet } from "./support/api";
-import { fakeCamera } from "./support/camera";
+import { fakeCamera, showQr, waitForCameraImage } from "./support/camera";
 import { expect, test } from "./support/fixtures";
 import { fillDate, pickOption, sessionPlants, toast, trackPageErrors } from "./support/ui";
 
@@ -21,7 +21,7 @@ const emergencyTeam = (plantId: number, overrides = {}) => ({
 });
 
 /** Abre el formulario con la cámara viendo `qr` y elige la primera planta. */
-const openWithCamera = async (page: Page, qr: string) => {
+const openWithCamera = async (page: Page, qr: string | string[]) => {
   await fakeCamera(page, { qr });
   await page.goto("/extinguisher-inspection/form");
   await expect(page.getByRole("combobox", { name: "Planta" })).toBeVisible();
@@ -184,6 +184,25 @@ test.describe("Inspección de extintores", () => {
     await expect(toast(page, "El equipo escaneado pertenece a una planta diferente")).toBeVisible();
   });
 
+  // RUM: CLS 0.37 en tablets. El video tomaba el tamaño del stream y el
+  // diálogo brincaba (973 → 446 px de alto) al llegar la imagen de la cámara
+  // o al cambiar ésta de orientación. El visor tiene tamaño fijo.
+  test("el visor del escáner no cambia de tamaño al llegar la imagen", async ({ page }) => {
+    await fakeCamera(page, { qr: "sin-numero", delayMs: 1500 });
+    await page.goto("/extinguisher-inspection/form");
+    const [plant] = await sessionPlants(page);
+    await pickOption(page, "Planta", plant.name);
+    await scan(page);
+    const dialog = page.getByRole("dialog");
+    const video = dialog.locator("video");
+    await expect(video).toBeVisible();
+    const before = (await dialog.boundingBox())!;
+    expect(await video.evaluate((node: HTMLVideoElement) => node.videoWidth)).toBe(0);
+
+    await waitForCameraImage(page);
+    expect(await dialog.boundingBox()).toEqual(before);
+  });
+
   test("un QR sin número avisa", async ({ page }) => {
     await fakeCamera(page, { qr: "sin-numero" });
     await page.goto("/extinguisher-inspection/form");
@@ -287,13 +306,36 @@ test.describe("Inspección de extintores", () => {
         name: "Agregar evaluaciones a la inspección",
       }),
     ).toBeVisible();
-    await expect(page.getByText("E2E Bodega")).toBeVisible();
+    // Lo ya registrado llega plegado: invita a escanear el siguiente.
+    await expect(page.getByText("Escanea el QR del siguiente extintor")).toBeVisible();
+    await expect(page.getByText("2 extintores · 1 no cumple")).toBeVisible();
+    await expect(page.getByText("0 nuevos")).toBeVisible();
+    await expect(page.getByText("E2E Bodega")).toHaveCount(0);
+    const showSaved = page.getByRole("button", { name: "Ver (2)" });
+    await expect(showSaved).toHaveAttribute("aria-expanded", "false");
+    await showSaved.click();
+    await expect(page.getByRole("button", { name: "Ocultar" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+
     const firstCard = page.getByRole("region", { name: "Evaluación del extintor 77", exact: true });
     const secondCard = page.getByRole("region", {
       name: "Evaluación del extintor 78",
       exact: true,
     });
-    await expect(secondCard).toBeVisible();
+    // En resumen (sin calendarios): resultado y fechas en una línea.
+    await expect(firstCard).toContainText("E2E Bodega");
+    await expect(firstCard).toContainText("1 no cumple");
+    await expect(firstCard).toContainText("1 no aplica");
+    await expect(firstCard).toContainText("Recarga 10/05/2099 · Mantenimiento 15/06/2099");
+    await expect(secondCard).toContainText("Sin novedades");
+    await expect(page.getByRole("group", { name: "Próxima recarga", exact: true })).toHaveCount(0);
+
+    await firstCard.getByRole("button", { name: "Editar evaluación del extintor 77" }).click();
+    // Solo se abre la que se tocó.
+    await expect(firstCard.getByRole("group", { name: "Válvula", exact: true })).toBeVisible();
+    await expect(secondCard.getByRole("button", { name: /^Editar/ })).toBeVisible();
     // Cambiar una fecha del primero conserva su mantenimiento y ambas fechas del segundo.
     await firstCard
       .getByRole("group", { name: "Próxima recarga", exact: true })
@@ -312,6 +354,10 @@ test.describe("Inspección de extintores", () => {
         .getByRole("group", { name: "Manguera", exact: true })
         .getByRole("button", { name: "No aplica" }),
     ).toHaveAttribute("aria-pressed", "true");
+
+    // Contraer la deja en resumen con el cambio.
+    await firstCard.getByRole("button", { name: "Contraer evaluación del extintor 77" }).click();
+    await expect(firstCard).toContainText("Recarga 11/07/2099");
 
     await saveButton(page).click();
     await expect(toast(page, "Evaluaciones agregadas correctamente")).toBeVisible();
@@ -374,11 +420,227 @@ test.describe("Inspección de extintores", () => {
     });
 
     await page.goto("/extinguisher-inspection/form?id=9602");
-    await expect(page.getByText("E2E", { exact: true })).toHaveCount(2);
+    await page.getByRole("button", { name: "Ver (2)" }).click();
+    await expect(page.getByRole("region", { name: "Evaluación del extintor 88" })).toHaveCount(2);
     await saveButton(page).click();
     await expect(toast(page, "No se pueden guardar evaluaciones con IDs o números")).toBeVisible();
     expect(writes).toEqual([]);
   });
+
+  // Una inspección llega a 30–40 extintores: pintar todas las tarjetas
+  // (calendarios y conceptos) bloqueaba segundos la pantalla en tablets.
+  // Solo queda abierta la que se está llenando.
+  test("al escanear otro extintor, el anterior queda en resumen y se puede reabrir", async ({
+    page,
+  }) => {
+    const errors = trackPageErrors(page);
+    const writes = await captureWrites(page);
+    const plant = await openWithCamera(page, [String(TEAM_ID), String(TEAM_ID + 1)]);
+    await mockGet(page, `/emergency-teams/${TEAM_ID}`, emergencyTeam(plant.id));
+    await mockGet(
+      page,
+      `/emergency-teams/${TEAM_ID + 1}`,
+      emergencyTeam(plant.id, {
+        id: TEAM_ID + 1,
+        extinguisherNumber: "E2E-502",
+        location: "E2E Pasillo sur",
+      }),
+    );
+    const first = page.getByRole("region", { name: "Evaluación del extintor E2E-501" });
+    const second = page.getByRole("region", { name: "Evaluación del extintor E2E-502" });
+    const datePickers = page.getByRole("group", { name: "Próxima recarga", exact: true });
+
+    await scan(page);
+    await expect(first.getByRole("group", { name: "Manómetro", exact: true })).toBeVisible();
+    await concept(page, "Sello").getByRole("button", { name: "No cumple" }).click();
+
+    await showQr(page, 1);
+    await scan(page);
+    await expect(toast(page, `Equipo #${TEAM_ID + 1} agregado a la inspección`)).toBeVisible();
+    // La nueva, abierta y arriba; la anterior, en una línea con lo que le falta.
+    await expect(second.getByRole("group", { name: "Manómetro", exact: true })).toBeVisible();
+    await expect(datePickers).toHaveCount(1);
+    await expect(first).toContainText("1 no cumple");
+    await expect(first.getByText("Faltan fechas")).toBeVisible();
+    expect((await second.boundingBox())!.y).toBeLessThan((await first.boundingBox())!.y);
+    await fillDate(page, "Próxima recarga", "10/05/2099");
+    await fillDate(page, "Mantenimiento", "15/06/2099");
+
+    // Reabrir la anterior no cierra la que se está llenando.
+    await first.getByRole("button", { name: "Editar evaluación del extintor E2E-501" }).click();
+    await expect(datePickers).toHaveCount(2);
+    await second.getByRole("button", { name: "Contraer evaluación del extintor E2E-502" }).click();
+    await expect(second).toContainText("Recarga 10/05/2099 · Mantenimiento 15/06/2099");
+    await fillDate(page, "Próxima recarga", "11/05/2099");
+    await fillDate(page, "Mantenimiento", "16/06/2099");
+
+    await saveButton(page).click();
+    await expect(toast(page, "Inspección creada correctamente")).toBeVisible();
+    expect(writes).toEqual([
+      expect.objectContaining({
+        method: "POST",
+        body: {
+          manufacturingPlantId: plant.id,
+          evaluations: [
+            expect.objectContaining({
+              extinguisherNumber: "E2E-502",
+              seal: "C",
+              nextRechargeDate: "2099-05-10",
+              maintenanceDate: "2099-06-15",
+            }),
+            expect.objectContaining({
+              extinguisherNumber: "E2E-501",
+              seal: "NC",
+              nextRechargeDate: "2099-05-11",
+              maintenanceDate: "2099-06-16",
+            }),
+          ],
+        },
+      }),
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  const savedInspection = async (page: Page, id: number, evaluationOverrides = {}) => {
+    await page.goto("/extinguisher-inspection");
+    const [plant] = await sessionPlants(page);
+    await mockGet(page, `/extinguisher-inspections/${id}`, {
+      id,
+      manufacturingPlant: plant,
+      evaluations: [
+        {
+          id: 9610,
+          location: "E2E Bodega",
+          extinguisherNumber: 77,
+          typeOfExtinguisher: "CO2",
+          capacity: 9,
+          pressureManometer: "C",
+          valve: "C",
+          hose: "C",
+          cylinder: "C",
+          barrette: "C",
+          seal: "C",
+          cornet: "C",
+          access: "C",
+          support: "C",
+          signaling: "C",
+          nextRechargeDate: "2099-05-10",
+          maintenanceDate: "2099-06-15",
+          observations: null,
+          ...evaluationOverrides,
+        },
+      ],
+    });
+    return plant;
+  };
+
+  test("escanear un extintor ya registrado lo abre para editarlo", async ({ page }) => {
+    const writes = await captureWrites(page);
+    await fakeCamera(page, { qr: String(TEAM_ID) });
+    const plant = await savedInspection(page, 9606);
+    await mockGet(
+      page,
+      `/emergency-teams/${TEAM_ID}`,
+      emergencyTeam(plant.id, { extinguisherNumber: 77 }),
+    );
+    await page.goto("/extinguisher-inspection/form?id=9606");
+    await expect(page.getByRole("button", { name: "Ver (1)" })).toBeVisible();
+
+    await scan(page);
+    await expect(
+      toast(page, "El extintor 77 ya está en esta inspección: se abrió para editarlo"),
+    ).toBeVisible();
+    const card = page.getByRole("region", { name: "Evaluación del extintor 77" });
+    await expect(page.getByRole("button", { name: "Ocultar" })).toBeVisible();
+    await concept(page, "Válvula").getByRole("button", { name: "No cumple" }).click();
+    await expect(card.getByText("1 no cumple")).toBeVisible();
+    // No se agregó otra evaluación.
+    await expect(page.getByText("0 nuevos")).toBeVisible();
+
+    await saveButton(page).click();
+    await expect(toast(page, "Evaluaciones agregadas correctamente")).toBeVisible();
+    expect(writes).toEqual([
+      expect.objectContaining({
+        method: "PATCH",
+        body: {
+          manufacturingPlantId: plant.id,
+          evaluations: [expect.objectContaining({ extinguisherNumber: "77", valve: "NC" })],
+        },
+      }),
+    ]);
+  });
+
+  test("un error en una evaluación registrada abre su grupo y su tarjeta", async ({ page }) => {
+    const writes = await captureWrites(page);
+    await savedInspection(page, 9607, { nextRechargeDate: "2020-01-01" });
+    await page.goto("/extinguisher-inspection/form?id=9607");
+    await expect(page.getByRole("button", { name: "Ver (1)" })).toBeVisible();
+
+    await saveButton(page).click();
+    const card = page.getByRole("region", { name: "Evaluación del extintor 77" });
+    await expect(card.getByRole("alert")).toHaveText(
+      "Próxima recarga: la fecha no puede ser anterior a hoy.",
+    );
+    // Con errores no se puede contraer ni ocultar.
+    await expect(card.getByRole("button", { name: /^Contraer/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Ocultar" }).click();
+    await expect(card.getByRole("alert")).toBeVisible();
+    expect(writes).toEqual([]);
+  });
+
+  // El lector del navegador (Android, ChromeOS) lee el QR sin jsQR; y se lee
+  // unas 5 veces por segundo, no en cada cuadro del video (tareas largas).
+  test("usa el lector de QR del navegador cuando existe, sin leer cada cuadro", async ({
+    page,
+  }) => {
+    await page.addInitScript((teamId) => {
+      const state = window as unknown as { __detectAt: number[]; BarcodeDetector: unknown };
+      state.__detectAt = [];
+      state.BarcodeDetector = class {
+        static async getSupportedFormats() {
+          return ["qr_code"];
+        }
+        async detect() {
+          state.__detectAt.push(performance.now());
+          const call = state.__detectAt.length;
+          if (call === 1) throw new Error("Cuadro sin imagen");
+          return call < 5 ? [] : [{ rawValue: String(teamId) }];
+        }
+      };
+    }, TEAM_ID);
+    // La cámara simulada ve otro QR: si lo leyera jsQR, el equipo sería otro.
+    const plant = await openWithCamera(page, "sin-numero");
+    await mockGet(page, `/emergency-teams/${TEAM_ID}`, emergencyTeam(plant.id));
+
+    await scan(page);
+    await expect(toast(page, `Equipo #${TEAM_ID} agregado a la inspección`)).toBeVisible();
+    const detectAt = await page.evaluate(
+      () => (window as unknown as { __detectAt: number[] }).__detectAt,
+    );
+    expect(detectAt).toHaveLength(5);
+    const gaps = detectAt.slice(1).map((at, index) => at - detectAt[index]);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(150);
+  });
+
+  for (const [variant, detector] of [
+    ["no lee QR", "formats"],
+    ["falla al consultar formatos", "throws"],
+  ]) {
+    test(`si el lector del navegador ${variant}, lee con jsQR`, async ({ page }) => {
+      await page.addInitScript((mode) => {
+        (window as unknown as { BarcodeDetector: unknown }).BarcodeDetector = class {
+          static async getSupportedFormats() {
+            if (mode === "throws") throw new Error("Sin soporte");
+            return ["ean_13"];
+          }
+        };
+      }, detector);
+      const plant = await openWithCamera(page, String(TEAM_ID));
+      await mockGet(page, `/emergency-teams/${TEAM_ID}`, emergencyTeam(plant.id));
+      await scan(page);
+      await expect(toast(page, `Equipo #${TEAM_ID} agregado a la inspección`)).toBeVisible();
+    });
+  }
 
   test("al editar, muestra el esqueleto mientras llega la inspección, no el formulario vacío", async ({
     page,

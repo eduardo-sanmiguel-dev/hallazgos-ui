@@ -1,10 +1,6 @@
-import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { YEAR_FIRST_DATE_PICKER } from "@shared/constants/datePicker";
-import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
-import { esES } from "@mui/x-date-pickers/locales";
-import dayjs from "dayjs";
-import "dayjs/locale/es";
+import dayjs from "@shared/libs/dayjs";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
@@ -16,6 +12,7 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import FireExtinguisherIcon from "@mui/icons-material/FireExtinguisher";
 import { alpha } from "@mui/material/styles";
 
@@ -25,22 +22,24 @@ import {
   GroupedConceptKey,
   LocalEvaluation,
   OBSERVATIONS_MAX_LENGTH,
+  evaluationElementId,
   groupedConceptFields,
+  noveltyCounts,
 } from "../_lib/evaluation";
 
+// Las acciones reciben el uid de la evaluación, no su índice: así las
+// tarjetas no cambian de props cuando se agrega un extintor arriba y React
+// Compiler las salta en vez de volver a pintarlas todas.
 interface EvaluationCardProps {
   evaluation: LocalEvaluation;
-  index: number;
   // Errores del API de esta evaluación ("Capacidad: debe ser 1 o mayor.").
   errors?: string[];
-  removeEvaluation: (index: number) => void;
-  setConceptStatus: (
-    index: number,
-    conceptKey: GroupedConceptKey,
-    status: EvaluationValues,
-  ) => void;
-  updateObservations: (index: number, value: string) => void;
-  updateDate: (index: number, field: "nextRechargeDate" | "maintenanceDate", value: string) => void;
+  removeEvaluation: (uid: string) => void;
+  setConceptStatus: (uid: string, conceptKey: GroupedConceptKey, status: EvaluationValues) => void;
+  updateObservations: (uid: string, value: string) => void;
+  updateDate: (uid: string, field: "nextRechargeDate" | "maintenanceDate", value: string) => void;
+  // Vuelve al resumen. Sin él (la tarjeta tiene errores) no se puede contraer.
+  collapseEvaluation?: (uid: string) => void;
 }
 
 const STATUS_OPTIONS = [
@@ -54,28 +53,30 @@ const STATUS_OPTIONS = [
  * 10 conceptos como lista de verificación (C / NC / NA, todos en C al
  * escanear). Antes, cada novedad pedía elegir concepto y estado en dos
  * listas y tocar "Agregar". El estado vive en la página.
+ *
+ * Solo la evaluación que se está llenando se ve así (con sus calendarios);
+ * las demás se muestran con EvaluationSummary hasta que se tocan.
+ * Los calendarios usan el LocalizationProvider de la página.
  */
 export const EvaluationCard = ({
   evaluation,
-  index,
   errors,
   removeEvaluation,
   setConceptStatus,
   updateObservations,
   updateDate,
+  collapseEvaluation,
 }: EvaluationCardProps) => {
+  const { uid } = evaluation;
   const statusOf = (key: GroupedConceptKey) =>
     evaluation.noveltyRecords.find(({ conceptKey }) => conceptKey === key)?.status ??
     EvaluationValues.C;
 
-  const nonCompliant = evaluation.noveltyRecords.filter(
-    ({ status }) => status === EvaluationValues.NC,
-  ).length;
-  const notApplicable = evaluation.noveltyRecords.length - nonCompliant;
+  const { nonCompliant, notApplicable } = noveltyCounts(evaluation);
 
   return (
     <Paper
-      id={`evaluacion-${index}`}
+      id={evaluationElementId(uid)}
       component="section"
       aria-label={`Evaluación del extintor ${evaluation.extinguisherNumber}`}
       variant="outlined"
@@ -159,54 +160,61 @@ export const EvaluationCard = ({
             )}
           </Stack>
         </Box>
-        <Tooltip title="Eliminar evaluación">
-          <IconButton
-            color="error"
-            aria-label="Eliminar evaluación"
-            onClick={() => removeEvaluation(index)}
-          >
-            <DeleteOutlineIcon />
-          </IconButton>
-        </Tooltip>
+        <Stack direction="row" sx={{ flexShrink: 0 }}>
+          <Tooltip title="Eliminar evaluación">
+            <IconButton
+              color="error"
+              aria-label="Eliminar evaluación"
+              data-dd-action-name="Eliminar evaluación"
+              onClick={() => removeEvaluation(uid)}
+            >
+              <DeleteOutlineIcon />
+            </IconButton>
+          </Tooltip>
+          {collapseEvaluation && (
+            <Tooltip title="Contraer">
+              <IconButton
+                aria-label={`Contraer evaluación del extintor ${evaluation.extinguisherNumber}`}
+                aria-expanded
+                data-dd-action-name="Contraer evaluación"
+                onClick={() => collapseEvaluation(uid)}
+              >
+                <ExpandLessIcon />
+              </IconButton>
+            </Tooltip>
+          )}
+        </Stack>
       </Stack>
 
-      <LocalizationProvider
-        dateAdapter={AdapterDayjs}
-        adapterLocale="es"
-        localeText={esES.components.MuiLocalizationProvider.defaultProps.localeText}
+      <Box
+        sx={{
+          display: "grid",
+          gap: 2,
+          mt: 2.5,
+          gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+        }}
       >
-        <Box
-          sx={{
-            display: "grid",
-            gap: 2,
-            mt: 2.5,
-            gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
-          }}
-        >
-          {(
-            [
-              ["nextRechargeDate", "Próxima recarga"],
-              ["maintenanceDate", "Mantenimiento"],
-            ] as const
-          ).map(([field, label]) => (
-            <DatePicker
-              key={field}
-              label={label}
-              format="DD/MM/YYYY"
-              disablePast
-              {...YEAR_FIRST_DATE_PICKER}
-              value={evaluation[field] ? dayjs(evaluation[field]) : null}
-              onChange={(value) =>
-                updateDate(index, field, value ? value.format("YYYY-MM-DD") : "")
-              }
-              slotProps={{
-                field: { clearable: true, onClear: () => updateDate(index, field, "") },
-                textField: { fullWidth: true, required: true },
-              }}
-            />
-          ))}
-        </Box>
-      </LocalizationProvider>
+        {(
+          [
+            ["nextRechargeDate", "Próxima recarga"],
+            ["maintenanceDate", "Mantenimiento"],
+          ] as const
+        ).map(([field, label]) => (
+          <DatePicker
+            key={field}
+            label={label}
+            format="DD/MM/YYYY"
+            disablePast
+            {...YEAR_FIRST_DATE_PICKER}
+            value={evaluation[field] ? dayjs(evaluation[field]) : null}
+            onChange={(value) => updateDate(uid, field, value ? value.format("YYYY-MM-DD") : "")}
+            slotProps={{
+              field: { clearable: true, onClear: () => updateDate(uid, field, "") },
+              textField: { fullWidth: true, required: true },
+            }}
+          />
+        ))}
+      </Box>
 
       {/* Conceptos: lista de verificación. */}
       <Typography variant="subtitle2" component="h4" sx={{ mt: 2.5, mb: 0.5, fontWeight: 700 }}>
@@ -259,7 +267,7 @@ export const EvaluationCard = ({
                 size="small"
                 value={status}
                 onChange={(_, value: EvaluationValues | null) => {
-                  if (value) setConceptStatus(index, key, value);
+                  if (value) setConceptStatus(uid, key, value);
                 }}
                 aria-label={label}
                 sx={{
@@ -327,7 +335,7 @@ export const EvaluationCard = ({
         }}
         helperText={`${evaluation.observations.length} / ${OBSERVATIONS_MAX_LENGTH}`}
         value={evaluation.observations}
-        onChange={(e) => updateObservations(index, e.target.value)}
+        onChange={(e) => updateObservations(uid, e.target.value)}
         sx={{ mt: 2.5 }}
       />
     </Paper>

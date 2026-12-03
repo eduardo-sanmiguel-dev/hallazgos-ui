@@ -15,7 +15,7 @@ import SignatureCanvas from "react-signature-canvas";
 
 import { Transition } from "@routes/hallazgos/_components/EvidencePreview";
 import { constants } from "@constants";
-import { exportSignature } from "../_lib/signatureImage";
+import { SIGNATURE_PEN_MAX_WIDTH, exportSignature } from "../_lib/signatureImage";
 
 interface Props {
   open: boolean;
@@ -68,8 +68,9 @@ export default function DialogSignatureEpp({ open, setOpen, setSignature }: Prop
 
   const saveSignature = () => {
     if (!sigCanvas.current || sigCanvas.current.isEmpty()) return;
-    // Recortada al trazo, transparente y reducida (ver signatureImage).
-    const dataURL = exportSignature(sigCanvas.current.getCanvas());
+    // Recortada al trazo (con sus puntos), transparente y reducida (ver
+    // signatureImage).
+    const dataURL = exportSignature(sigCanvas.current.getCanvas(), sigCanvas.current.toData());
     setSignature(dataURL);
     handleClose();
   };
@@ -143,7 +144,7 @@ export default function DialogSignatureEpp({ open, setOpen, setSignature }: Prop
             // Trazo más grueso que el de omisión (0.5–2.5 px): legible al
             // reducirse en la tabla y en el formato.
             minWidth={1.5}
-            maxWidth={3.5}
+            maxWidth={SIGNATURE_PEN_MAX_WIDTH}
             onEnd={() => setHasStroke(!sigCanvas.current?.isEmpty())}
             canvasProps={{
               "aria-label": "Recuadro para firmar",

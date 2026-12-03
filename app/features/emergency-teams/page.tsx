@@ -194,16 +194,24 @@ const EmergencyTeamsPage = () => {
 
     printWindow.document.close();
 
-    // Imprime y cierra desde aquí, al terminar de cargar los QR: antes lo
-    // hacía un <script> dentro de la hoja, que la CSP (sin scripts en línea)
-    // bloquea.
-    const printAndClose = () => {
+    // Imprime y cierra desde aquí: antes lo hacía un <script> dentro de la
+    // hoja, que la CSP (sin scripts en línea) bloquea.
+    //
+    // Se espera a que cada QR esté decodificado: una hoja escrita con
+    // document.write en about:blank queda "complete" al instante, pero las
+    // imágenes (data URL) se decodifican después; se imprimía antes y la
+    // vista previa salía con los cuadros vacíos hasta el segundo o tercer
+    // intento (ya en caché). Un QR que no decodifique no detiene la impresión.
+    const printAndClose = async () => {
+      await Promise.all(
+        Array.from(printWindow.document.images, (image) => image.decode().catch(() => undefined)),
+      );
       printWindow.focus();
       printWindow.print();
       printWindow.close();
     };
-    if (printWindow.document.readyState === "complete") printAndClose();
-    else printWindow.addEventListener("load", printAndClose, { once: true });
+    if (printWindow.document.readyState === "complete") void printAndClose();
+    else printWindow.addEventListener("load", () => void printAndClose(), { once: true });
   };
 
   const printSelectedQrs = () => {

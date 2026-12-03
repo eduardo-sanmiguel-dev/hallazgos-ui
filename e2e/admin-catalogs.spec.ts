@@ -325,6 +325,48 @@ test.describe("Equipos de emergencia", () => {
     await expect(rowsPerPage).toHaveValue("25");
   });
 
+  // Los QR son data URL que el navegador decodifica aparte: se imprimía en
+  // cuanto la hoja quedaba escrita y la vista previa salía con los cuadros
+  // vacíos (al segundo o tercer intento ya estaban en caché y salían).
+  test("imprime los QR hasta que todos ya se ven", async ({ page }) => {
+    await page.addInitScript(() => {
+      const state = window as unknown as { __printedQrs?: boolean[] };
+      const open = window.open.bind(window);
+      window.open = (...args) => {
+        const opened = open(...args);
+        if (opened) {
+          opened.print = () => {
+            state.__printedQrs = Array.from(
+              opened.document.images,
+              (image) => image.complete && image.naturalWidth > 0,
+            );
+          };
+          opened.close = () => undefined;
+        }
+        return opened;
+      };
+    });
+    await servePage(
+      page,
+      "/emergency-teams",
+      Array.from({ length: 9 }, (_, index) => ({
+        ...EMERGENCY_TEAM,
+        id: 9801 + index,
+        extinguisherNumber: `E2E-0${index + 1}`,
+      })),
+    );
+    await page.goto("/emergency-teams");
+    await page.getByRole("checkbox", { name: "Seleccionar todos los de esta página" }).check();
+
+    const popupPromise = page.waitForEvent("popup");
+    await page.getByRole("button", { name: /^Imprimir/ }).click();
+    const popup = await popupPromise;
+    await expect
+      .poll(() => page.evaluate(() => (window as { __printedQrs?: boolean[] }).__printedQrs))
+      .toEqual(Array(9).fill(true));
+    await popup.close();
+  });
+
   test("si el navegador bloquea la ventana de impresión, lo avisa", async ({ page }) => {
     await page.addInitScript(() => {
       window.open = () => null;

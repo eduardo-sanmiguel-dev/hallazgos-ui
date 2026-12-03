@@ -8,6 +8,8 @@ import Grid from "@mui/material/Grid";
 import Button from "@mui/material/Button";
 import CloseIcon from "@mui/icons-material/Close";
 import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import FormHelperText from "@mui/material/FormHelperText";
 import Typography from "@mui/material/Typography";
 import Dialog from "@mui/material/Dialog";
@@ -19,9 +21,11 @@ import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
 import { alpha } from "@mui/material/styles";
+import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
+import { esES } from "@mui/x-date-pickers/locales";
 import { toast } from "sonner";
-import jsQR from "jsqr";
-import dayjs from "dayjs";
+import dayjs from "@shared/libs/dayjs";
 import "dayjs/locale/es";
 
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
@@ -43,11 +47,18 @@ import {
   GroupedConceptStatus,
   LocalEvaluation,
   evaluationApiErrors,
+  evaluationElementId,
   getDefaultEvaluationFromEmergencyTeam,
   groupedConceptFields,
   inspectionApiField,
+  noveltyCounts,
+  parseQrToEmergencyTeamId,
 } from "./_lib/evaluation";
+import { QR_SCAN_INTERVAL_MS, QrReader, createQrReader } from "./_lib/qrReader";
 import { EvaluationCard } from "./_components/EvaluationCard";
+import { EvaluationSummary } from "./_components/EvaluationSummary";
+
+const SAVED_EVALUATIONS_ID = "evaluaciones-registradas";
 
 /** Aviso para el error de getUserMedia (permiso, sin cámara, en uso). */
 const cameraErrorMessage = (error: unknown) => {
@@ -75,8 +86,15 @@ const ExtinguisherInspectionFormPage = () => {
     evaluations: [] as LocalEvaluation[],
   });
 
+  // Evaluaciones abiertas (tarjeta completa); las demás, en resumen. Al
+  // escanear queda abierta solo la nueva. Las registradas antes (al agregar
+  // a una inspección) van además en un grupo plegado.
+  const [expandedUids, setExpandedUids] = useState<string[]>([]);
+  const [showSaved, setShowSaved] = useState(false);
+  // Evaluación que se lleva a la vista después del render que la muestra.
+  const scrollTargetRef = useRef<string | null>(null);
+
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const scanningRef = useRef<boolean>(false);
   const scanSessionRef = useRef<number>(0);
@@ -103,7 +121,10 @@ const ExtinguisherInspectionFormPage = () => {
       ? evaluationErrors.byIndex[index]
       : undefined;
 
-  const mapEvaluationToLocal = (evaluation: ExtinguisherInspectionEvaluation): LocalEvaluation => {
+  const mapEvaluationToLocal = (
+    evaluation: ExtinguisherInspectionEvaluation,
+    index: number,
+  ): LocalEvaluation => {
     const noveltyRecords = groupedConceptFields
       .filter(
         (field) =>
@@ -116,6 +137,9 @@ const ExtinguisherInspectionFormPage = () => {
       }));
 
     return {
+      // Con el índice: la llave no se repite aunque el API mande ids repetidos.
+      uid: `saved-${evaluation.id}-${index}`,
+      saved: true,
       emergencyTeamId: evaluation.id,
       location: evaluation.location,
       extinguisherNumber: String(evaluation.extinguisherNumber),
@@ -177,11 +201,7 @@ const ExtinguisherInspectionFormPage = () => {
       const byIndex = evaluationApiErrors(parseApiError(error).fieldErrors);
       setEvaluationErrors({ byIndex, evaluations: form.evaluations });
       const first = Object.keys(byIndex)[0];
-      if (first !== undefined) {
-        document
-          .getElementById(`evaluacion-${first}`)
-          ?.scrollIntoView({ behavior: "smooth", block: "center" });
-      }
+      if (first !== undefined) scrollTargetRef.current = form.evaluations[Number(first)]?.uid;
     },
   });
   // La carga de la inspección la cubre EditRecordState; aquí, al guardar.
@@ -223,49 +243,32 @@ const ExtinguisherInspectionFormPage = () => {
     attachStreamToVideo();
   };
 
-  const detectWithJsQr = () => {
-    if (!videoRef.current || !canvasRef.current) {
-      return null;
-    }
-
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-
-    if (!video.videoWidth || !video.videoHeight) {
-      return null;
-    }
-
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) {
-      return null;
-    }
-
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-
-    const code = jsQR(imageData.data, canvas.width, canvas.height, {
-      inversionAttempts: "dontInvert",
-    });
-
-    return code?.data || null;
+  // Abre una evaluación (la nueva, la escaneada de nuevo o la que se toca) y
+  // contrae las demás; si es de las registradas, abre también su grupo.
+  const focusEvaluation = (uid: string, saved: boolean) => {
+    setExpandedUids([uid]);
+    if (saved) setShowSaved(true);
+    scrollTargetRef.current = uid;
   };
 
-  const parseQrToEmergencyTeamId = (rawValue: string) => {
-    const onlyNumber = rawValue.trim();
-    if (/^\d+$/.test(onlyNumber)) {
-      return Number(onlyNumber);
-    }
-
-    const match = rawValue.match(/\d+/);
-    if (match) {
-      return Number(match[0]);
-    }
-
-    return null;
+  const expandEvaluation = (uid: string) => {
+    setExpandedUids((prev) => [...prev, uid]);
   };
+
+  const collapseEvaluation = (uid: string) => {
+    setExpandedUids((prev) => prev.filter((expanded) => expanded !== uid));
+  };
+
+  // Lleva a la vista la evaluación pedida una vez que ya está en la página
+  // (puede estar en el grupo plegado o contraída hasta este render).
+  useEffect(() => {
+    const uid = scrollTargetRef.current;
+    if (!uid) return;
+    scrollTargetRef.current = null;
+    document
+      .getElementById(evaluationElementId(uid))
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
 
   // Fuera del try/catch de handleDetectedQr: React Compiler no optimiza
   // condicionales dentro de un try y dejaba sin optimizar todo el formulario.
@@ -289,28 +292,40 @@ const ExtinguisherInspectionFormPage = () => {
 
     const emergencyTeamExtinguisherNumber = String(emergencyTeam.extinguisherNumber);
 
-    const alreadyExists = evaluationsRef.current.some(
+    // Las registradas antes traen el id de la evaluación, no el del equipo:
+    // ahí cuenta el número de extintor.
+    const existing = evaluationsRef.current.find(
       (evaluation) =>
-        evaluation.emergencyTeamId === emergencyTeam.id ||
+        (!evaluation.saved && evaluation.emergencyTeamId === emergencyTeam.id) ||
         evaluation.extinguisherNumber === emergencyTeamExtinguisherNumber,
     );
 
-    if (alreadyExists) {
-      setIsScannerOpen(false);
-      stopScanner();
-      toast.error("Ese equipo ya fue agregado en las evaluaciones", {
-        id: DUPLICATE_EVALUATION_TOAST_ID,
-      });
+    setIsScannerOpen(false);
+    stopScanner();
+
+    if (existing) {
+      // Escanear uno ya evaluado lo abre: así se corrige una evaluación sin
+      // buscarla en la lista.
+      focusEvaluation(existing.uid, existing.saved);
+      if (existing.saved) {
+        toast.info(
+          `El extintor ${existing.extinguisherNumber} ya está en esta inspección: se abrió para editarlo`,
+          { id: DUPLICATE_EVALUATION_TOAST_ID },
+        );
+      } else {
+        toast.error("Ese equipo ya fue agregado en las evaluaciones", {
+          id: DUPLICATE_EVALUATION_TOAST_ID,
+        });
+      }
       return;
     }
 
+    const evaluation = getDefaultEvaluationFromEmergencyTeam(emergencyTeam);
     setForm((prev) => ({
       ...prev,
-      evaluations: [getDefaultEvaluationFromEmergencyTeam(emergencyTeam), ...prev.evaluations],
+      evaluations: [evaluation, ...prev.evaluations],
     }));
-
-    setIsScannerOpen(false);
-    stopScanner();
+    focusEvaluation(evaluation.uid, false);
     toast.success(`Equipo #${emergencyTeam.id} agregado a la inspección`);
   };
 
@@ -326,17 +341,6 @@ const ExtinguisherInspectionFormPage = () => {
       await addScannedTeam(emergencyTeamId);
     } catch {
       toast.error("No se pudo obtener el equipo de emergencia desde el QR");
-    }
-  };
-
-  // Un cuadro del video: un error del detector se ignora y se sigue
-  // escaneando. Los try/catch van en funciones aparte, sin condicionales
-  // adentro: React Compiler no los soporta y dejaba sin optimizar el formulario.
-  const readQrFrame = () => {
-    try {
-      return detectWithJsQr();
-    } catch {
-      return null;
     }
   };
 
@@ -358,19 +362,22 @@ const ExtinguisherInspectionFormPage = () => {
     scanningRef.current = true;
     attachStreamToVideo();
 
+    // Un error al leer un cuadro cuenta como "sin QR" (lo atrapa el lector).
+    const readQr: QrReader = await createQrReader();
+
+    // Un intento cada QR_SCAN_INTERVAL_MS (antes, cada cuadro de video).
     const scanFrame = async () => {
-      if (!scanningRef.current) {
+      if (!scanningRef.current || session !== scanSessionRef.current) {
         return;
       }
 
-      if (!videoRef.current) {
-        requestAnimationFrame(scanFrame);
-        return;
-      }
+      const video = videoRef.current;
+      const rawValue =
+        video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+          ? await readQr(video)
+          : null;
 
-      const rawValue = readQrFrame();
-
-      if (rawValue) {
+      if (rawValue && scanningRef.current) {
         const normalizedValue = rawValue.trim();
         const now = Date.now();
         const isRepeatedScan =
@@ -388,10 +395,10 @@ const ExtinguisherInspectionFormPage = () => {
         }
       }
 
-      requestAnimationFrame(scanFrame);
+      setTimeout(scanFrame, QR_SCAN_INTERVAL_MS);
     };
 
-    requestAnimationFrame(scanFrame);
+    void scanFrame();
   };
 
   const startScanner = async () => {
@@ -456,58 +463,53 @@ const ExtinguisherInspectionFormPage = () => {
   }, [isScannerOpen]);
   /* oxlint-enable react/set-state-in-effect */
 
-  const removeEvaluation = (index: number) => {
+  const updateEvaluation = (
+    uid: string,
+    change: (evaluation: LocalEvaluation) => LocalEvaluation,
+  ) => {
     setForm((prev) => ({
       ...prev,
-      evaluations: prev.evaluations.filter((_, idx) => idx !== index),
+      evaluations: prev.evaluations.map((evaluation) =>
+        evaluation.uid === uid ? change(evaluation) : evaluation,
+      ),
+    }));
+  };
+
+  const removeEvaluation = (uid: string) => {
+    setForm((prev) => ({
+      ...prev,
+      evaluations: prev.evaluations.filter((evaluation) => evaluation.uid !== uid),
     }));
   };
 
   const updateDate = (
-    index: number,
+    uid: string,
     field: "nextRechargeDate" | "maintenanceDate",
     value: string,
   ) => {
-    setForm((prev) => ({
-      ...prev,
-      evaluations: prev.evaluations.map((evaluation, idx) =>
-        idx === index ? { ...evaluation, [field]: value } : evaluation,
-      ),
-    }));
+    updateEvaluation(uid, (evaluation) => ({ ...evaluation, [field]: value }));
   };
 
-  const updateObservations = (index: number, value: string) => {
-    setForm((prev) => ({
-      ...prev,
-      evaluations: prev.evaluations.map((evaluation, idx) =>
-        idx === index ? { ...evaluation, observations: value } : evaluation,
-      ),
-    }));
+  const updateObservations = (uid: string, value: string) => {
+    updateEvaluation(uid, (evaluation) => ({ ...evaluation, observations: value }));
   };
 
   // Estado de un concepto: C quita la novedad (se envía como C); NC o NA la
   // agrega o la cambia. Mismos datos que antes con "Agregar" y "Quitar".
   const setConceptStatus = (
-    index: number,
+    uid: string,
     conceptKey: GroupedConceptKey,
     status: EvaluationValues,
   ) => {
-    setForm((prev) => ({
-      ...prev,
-      evaluations: prev.evaluations.map((evaluation, idx) => {
-        if (idx !== index) return evaluation;
+    updateEvaluation(uid, (evaluation) => {
+      const others = evaluation.noveltyRecords.filter((record) => record.conceptKey !== conceptKey);
+      const noveltyRecords: EvaluationNoveltyRecord[] =
+        status === EvaluationValues.C
+          ? others
+          : [...others, { conceptKey, status: status as GroupedConceptStatus }];
 
-        const others = evaluation.noveltyRecords.filter(
-          (record) => record.conceptKey !== conceptKey,
-        );
-        const noveltyRecords: EvaluationNoveltyRecord[] =
-          status === EvaluationValues.C
-            ? others
-            : [...others, { conceptKey, status: status as GroupedConceptStatus }];
-
-        return { ...evaluation, noveltyRecords };
-      }),
-    }));
+      return { ...evaluation, noveltyRecords };
+    });
   };
 
   const save = () => {
@@ -566,10 +568,9 @@ const ExtinguisherInspectionFormPage = () => {
       }
     });
     if (Object.keys(dateErrors).length) {
+      // Las tarjetas con errores se abren solas (ver renderEvaluation).
       setEvaluationErrors({ byIndex: dateErrors, evaluations: form.evaluations });
-      document
-        .getElementById(`evaluacion-${Object.keys(dateErrors)[0]}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      scrollTargetRef.current = form.evaluations[Number(Object.keys(dateErrors)[0])].uid;
       return;
     }
 
@@ -615,11 +616,45 @@ const ExtinguisherInspectionFormPage = () => {
 
   const evaluationsCount = form.evaluations.length;
   const nonCompliantCount = form.evaluations.reduce(
-    (total, evaluation) =>
-      total +
-      evaluation.noveltyRecords.filter(({ status }) => status === EvaluationValues.NC).length,
+    (total, evaluation) => total + noveltyCounts(evaluation).nonCompliant,
     0,
   );
+
+  // Nuevas (escaneadas ahora) arriba; registradas antes, en su grupo. El
+  // índice es el del envío (los errores del API llegan por índice).
+  const entries = form.evaluations.map((evaluation, index) => ({
+    evaluation,
+    errors: evaluationErrorsOf(index),
+  }));
+  const newEntries = entries.filter(({ evaluation }) => !evaluation.saved);
+  const savedEntries = entries.filter(({ evaluation }) => evaluation.saved);
+  // Un error en una registrada abre el grupo para que se vea.
+  const savedOpen = showSaved || savedEntries.some(({ errors }) => !!errors?.length);
+  const savedNonCompliant = savedEntries.reduce(
+    (total, { evaluation }) => total + noveltyCounts(evaluation).nonCompliant,
+    0,
+  );
+
+  // Abierta si se pidió o si tiene errores (no se puede contraer con errores).
+  const renderEvaluation = ({ evaluation, errors }: (typeof entries)[number]) =>
+    expandedUids.includes(evaluation.uid) || errors?.length ? (
+      <EvaluationCard
+        key={evaluation.uid}
+        evaluation={evaluation}
+        errors={errors}
+        removeEvaluation={removeEvaluation}
+        setConceptStatus={setConceptStatus}
+        updateObservations={updateObservations}
+        updateDate={updateDate}
+        collapseEvaluation={errors?.length ? undefined : collapseEvaluation}
+      />
+    ) : (
+      <EvaluationSummary
+        key={evaluation.uid}
+        evaluation={evaluation}
+        expandEvaluation={expandEvaluation}
+      />
+    );
 
   // Inspección que se edita: esqueleto mientras llega (antes se veía el
   // formulario vacío) y aviso si no existe o no se pudo cargar.
@@ -638,178 +673,235 @@ const ExtinguisherInspectionFormPage = () => {
   // Como el registro de Gemba Walk: datos de la inspección, extintores
   // escaneados (cada uno con su lista de verificación) y una barra fija con
   // el resumen y las acciones. Ancho máximo con el título alineado.
+  // Un solo LocalizationProvider para los calendarios de todas las tarjetas
+  // (antes, uno por tarjeta).
   return (
-    <Box sx={{ maxWidth: 960, mx: "auto" }}>
-      <PageHeader
-        title={
-          idCurrent ? "Agregar evaluaciones a la inspección" : "Nueva inspección de extintores"
-        }
-      />
-      <Stack spacing={3}>
-        <DetailSection title="Inspección" description="Selecciona la planta de la inspección.">
-          <Grid container spacing={2}>
-            <SelectManufacturingPlantsOwn
-              value={form.manufacturingPlantId}
-              onChange={(e) =>
-                setForm((prev) => ({
-                  ...prev,
-                  manufacturingPlantId: e.target.value,
-                  evaluations: [],
-                }))
-              }
-              error={errorOf("manufacturingPlantId")}
-            />
-          </Grid>
-        </DetailSection>
+    <LocalizationProvider
+      dateAdapter={AdapterDayjs}
+      adapterLocale="es"
+      localeText={esES.components.MuiLocalizationProvider.defaultProps.localeText}
+    >
+      <Box sx={{ maxWidth: 960, mx: "auto" }}>
+        <PageHeader
+          title={
+            idCurrent ? "Agregar evaluaciones a la inspección" : "Nueva inspección de extintores"
+          }
+        />
+        <Stack spacing={3}>
+          <DetailSection title="Inspección" description="Selecciona la planta de la inspección.">
+            <Grid container spacing={2}>
+              <SelectManufacturingPlantsOwn
+                value={form.manufacturingPlantId}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    manufacturingPlantId: e.target.value,
+                    evaluations: [],
+                  }))
+                }
+                error={errorOf("manufacturingPlantId")}
+              />
+            </Grid>
+          </DetailSection>
 
-        <DetailSection
-          title="Extintores evaluados"
-          description="Escanea el QR de cada extintor, selecciona sus fechas de recarga y mantenimiento y marca lo que no cumple."
-          action={
-            evaluationsCount > 0 && (
+          <DetailSection
+            title="Extintores evaluados"
+            description="Escanea el QR de cada extintor, selecciona sus fechas de recarga y mantenimiento y marca lo que no cumple."
+            action={
+              evaluationsCount > 0 && (
+                <StatusChip
+                  size="small"
+                  tone="success"
+                  variant="outlined"
+                  label={`${evaluationsCount} ${evaluationsCount === 1 ? "extintor" : "extintores"}`}
+                />
+              )
+            }
+          >
+            {/* M1: agregar va arriba de las evaluaciones; Guardar y Cancelar,
+              al pie, como en el resto de los formularios. */}
+            {newEntries.length === 0 ? (
+              <Stack
+                spacing={1.5}
+                sx={(theme) => ({
+                  alignItems: "center",
+                  textAlign: "center",
+                  p: { xs: 2, sm: 3 },
+                  borderRadius: 2,
+                  border: "2px dashed",
+                  borderColor: errorOf("evaluations") ? "error.main" : "divider",
+                  backgroundColor: alpha(theme.palette.text.primary, 0.03),
+                })}
+              >
+                <QrCodeScannerIcon aria-hidden sx={{ fontSize: 40, color: "text.secondary" }} />
+                <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                  {evaluationsCount === 0
+                    ? "Aún no hay evaluaciones. Escanea el QR impreso en el extintor para agregarlo."
+                    : "Escanea el QR del siguiente extintor para agregarlo a la inspección."}
+                </Typography>
+                <Button
+                  variant="contained"
+                  size="large"
+                  startIcon={<QrCodeScannerIcon />}
+                  onClick={openScanner}
+                  sx={{ width: { xs: "100%", sm: "auto" } }}
+                >
+                  Agregar evaluación
+                </Button>
+                {errorOf("evaluations") && (
+                  <FormHelperText data-error-for="evaluations" error>
+                    {errorOf("evaluations")}
+                  </FormHelperText>
+                )}
+              </Stack>
+            ) : (
+              <Stack spacing={1.5}>
+                <Button
+                  variant="contained"
+                  startIcon={<QrCodeScannerIcon />}
+                  onClick={openScanner}
+                  sx={{ alignSelf: { xs: "stretch", sm: "flex-start" } }}
+                >
+                  Agregar evaluación
+                </Button>
+                {newEntries.map(renderEvaluation)}
+              </Stack>
+            )}
+
+            {/* Al agregar a una inspección: lo ya registrado queda plegado
+              (casi nunca se corrige); escanear uno de ellos lo abre. */}
+            {savedEntries.length > 0 && (
+              <Box sx={{ mt: 3 }}>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{ alignItems: "center", justifyContent: "space-between" }}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="subtitle2" component="h3" sx={{ fontWeight: 700 }}>
+                      Registradas en esta inspección
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                      {savedEntries.length} {savedEntries.length === 1 ? "extintor" : "extintores"}{" "}
+                      · {savedNonCompliant} {savedNonCompliant === 1 ? "no cumple" : "no cumplen"}
+                    </Typography>
+                  </Box>
+                  <Button
+                    size="small"
+                    endIcon={savedOpen ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                    aria-expanded={savedOpen}
+                    aria-controls={SAVED_EVALUATIONS_ID}
+                    data-dd-action-name="Ver evaluaciones registradas"
+                    onClick={() => setShowSaved(!savedOpen)}
+                    sx={{ flexShrink: 0 }}
+                  >
+                    {savedOpen ? "Ocultar" : `Ver (${savedEntries.length})`}
+                  </Button>
+                </Stack>
+                {savedOpen && (
+                  <Stack id={SAVED_EVALUATIONS_ID} spacing={1.5} sx={{ mt: 1.5 }}>
+                    {savedEntries.map(renderEvaluation)}
+                  </Stack>
+                )}
+              </Box>
+            )}
+          </DetailSection>
+        </Stack>
+
+        {/* Al pie y siempre a la vista: resumen y acciones. */}
+        <Box sx={{ position: "sticky", bottom: 0, zIndex: 2, mt: 3 }}>
+          <Paper
+            elevation={3}
+            sx={(theme) => ({
+              p: 1.5,
+              pb: "calc(12px + env(safe-area-inset-bottom))",
+              borderTop: `2px solid ${theme.palette.primary.main}`,
+              display: "flex",
+              flexDirection: { xs: "column", sm: "row" },
+              alignItems: { sm: "center" },
+              gap: 1.5,
+            })}
+          >
+            <Stack
+              direction="row"
+              spacing={1}
+              useFlexGap
+              aria-live="polite"
+              sx={{ flex: 1, alignItems: "center", flexWrap: "wrap" }}
+            >
               <StatusChip
                 size="small"
-                tone="success"
-                variant="outlined"
+                tone={evaluationsCount ? "success" : "default"}
                 label={`${evaluationsCount} ${evaluationsCount === 1 ? "extintor" : "extintores"}`}
               />
-            )
-          }
-        >
-          {/* M1: agregar va arriba de las evaluaciones; Guardar y Cancelar,
-              al pie, como en el resto de los formularios. */}
-          {evaluationsCount === 0 ? (
-            <Stack
-              spacing={1.5}
-              sx={(theme) => ({
-                alignItems: "center",
-                textAlign: "center",
-                p: { xs: 2, sm: 3 },
-                borderRadius: 2,
-                border: "2px dashed",
-                borderColor: errorOf("evaluations") ? "error.main" : "divider",
-                backgroundColor: alpha(theme.palette.text.primary, 0.03),
-              })}
-            >
-              <QrCodeScannerIcon aria-hidden sx={{ fontSize: 40, color: "text.secondary" }} />
-              <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                Aún no hay evaluaciones. Escanea el QR impreso en el extintor para agregarlo.
-              </Typography>
-              <Button
-                variant="contained"
-                size="large"
-                startIcon={<QrCodeScannerIcon />}
-                onClick={openScanner}
-                sx={{ width: { xs: "100%", sm: "auto" } }}
-              >
-                Agregar evaluación
-              </Button>
-              {errorOf("evaluations") && (
-                <FormHelperText data-error-for="evaluations" error>
-                  {errorOf("evaluations")}
-                </FormHelperText>
-              )}
-            </Stack>
-          ) : (
-            <Stack spacing={2}>
-              <Button
-                variant="contained"
-                startIcon={<QrCodeScannerIcon />}
-                onClick={openScanner}
-                sx={{ alignSelf: { xs: "stretch", sm: "flex-start" } }}
-              >
-                Agregar evaluación
-              </Button>
-              {form.evaluations.map((evaluation, index) => (
-                <EvaluationCard
-                  key={`evaluation-${evaluation.emergencyTeamId}-${index}`}
-                  evaluation={evaluation}
-                  index={index}
-                  errors={evaluationErrorsOf(index)}
-                  removeEvaluation={removeEvaluation}
-                  setConceptStatus={setConceptStatus}
-                  updateObservations={updateObservations}
-                  updateDate={updateDate}
+              {savedEntries.length > 0 && (
+                <StatusChip
+                  size="small"
+                  tone={newEntries.length ? "info" : "default"}
+                  label={`${newEntries.length} ${newEntries.length === 1 ? "nuevo" : "nuevos"}`}
                 />
-              ))}
-            </Stack>
-          )}
-        </DetailSection>
-      </Stack>
-
-      {/* Al pie y siempre a la vista: resumen y acciones. */}
-      <Box sx={{ position: "sticky", bottom: 0, zIndex: 2, mt: 3 }}>
-        <Paper
-          elevation={3}
-          sx={(theme) => ({
-            p: 1.5,
-            pb: "calc(12px + env(safe-area-inset-bottom))",
-            borderTop: `2px solid ${theme.palette.primary.main}`,
-            display: "flex",
-            flexDirection: { xs: "column", sm: "row" },
-            alignItems: { sm: "center" },
-            gap: 1.5,
-          })}
-        >
-          <Stack
-            direction="row"
-            spacing={1}
-            useFlexGap
-            aria-live="polite"
-            sx={{ flex: 1, alignItems: "center", flexWrap: "wrap" }}
-          >
-            <StatusChip
-              size="small"
-              tone={evaluationsCount ? "success" : "default"}
-              label={`${evaluationsCount} ${evaluationsCount === 1 ? "extintor" : "extintores"}`}
-            />
-            <StatusChip
-              size="small"
-              tone={nonCompliantCount ? "error" : "default"}
-              label={`${nonCompliantCount} ${nonCompliantCount === 1 ? "no cumple" : "no cumplen"}`}
-            />
-          </Stack>
-          <FormActions
-            onCancel={cancel}
-            onSave={save}
-            isSaving={isLoading}
-            saveActionName={
-              idCurrent ? "Guardar evaluaciones de extintores" : "Guardar inspección de extintores"
-            }
-            saveLabel={idCurrent ? "Guardar evaluaciones" : "Guardar inspección"}
-            inline
-          />
-        </Paper>
-      </Box>
-
-      <Dialog open={isScannerOpen} onClose={closeScanner} fullWidth maxWidth="sm">
-        <DialogTitle>Escanear QR de Equipo de Emergencia</DialogTitle>
-        <DialogContent>
-          {scannerError ? (
-            <Alert severity="warning">{scannerError}</Alert>
-          ) : (
-            <Box sx={{ width: "100%", mt: 1 }}>
-              <video
-                ref={setVideoRef}
-                autoPlay
-                muted
-                playsInline
-                style={{ width: "100%", borderRadius: 8, background: "#000" }}
+              )}
+              <StatusChip
+                size="small"
+                tone={nonCompliantCount ? "error" : "default"}
+                label={`${nonCompliantCount} ${nonCompliantCount === 1 ? "no cumple" : "no cumplen"}`}
               />
-              <Typography variant="body2" sx={{ mt: 1 }}>
-                Apunte la cámara al QR impreso del equipo de emergencia.
-              </Typography>
-              <canvas ref={canvasRef} style={{ display: "none" }} />
-            </Box>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={closeScanner} startIcon={<CloseIcon />}>
-            Cerrar
-          </Button>
-        </DialogActions>
-      </Dialog>
-    </Box>
+            </Stack>
+            <FormActions
+              onCancel={cancel}
+              onSave={save}
+              isSaving={isLoading}
+              saveActionName={
+                idCurrent
+                  ? "Guardar evaluaciones de extintores"
+                  : "Guardar inspección de extintores"
+              }
+              saveLabel={idCurrent ? "Guardar evaluaciones" : "Guardar inspección"}
+              inline
+            />
+          </Paper>
+        </Box>
+
+        <Dialog open={isScannerOpen} onClose={closeScanner} fullWidth maxWidth="sm">
+          <DialogTitle>Escanear QR de Equipo de Emergencia</DialogTitle>
+          <DialogContent>
+            {scannerError ? (
+              <Alert severity="warning">{scannerError}</Alert>
+            ) : (
+              <Box sx={{ width: "100%", mt: 1 }}>
+                <video
+                  ref={setVideoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  // Visor de tamaño fijo (cuadrado, como el QR): antes tomaba
+                  // el tamaño del stream y el diálogo brincaba al llegar la
+                  // imagen o al girar la cámara (RUM: CLS 0.37 en tablets).
+                  // La lectura usa el cuadro completo de la cámara, no éste.
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    aspectRatio: "1 / 1",
+                    maxHeight: "60vh",
+                    objectFit: "cover",
+                    borderRadius: 8,
+                    background: "#000",
+                  }}
+                />
+                <Typography variant="body2" sx={{ mt: 1 }}>
+                  Apunte la cámara al QR impreso del equipo de emergencia.
+                </Typography>
+              </Box>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={closeScanner} startIcon={<CloseIcon />}>
+              Cerrar
+            </Button>
+          </DialogActions>
+        </Dialog>
+      </Box>
+    </LocalizationProvider>
   );
 };
 

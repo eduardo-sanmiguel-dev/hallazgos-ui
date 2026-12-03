@@ -1,3 +1,4 @@
+import dayjs from "@shared/libs/dayjs";
 import { EmergencyTeam, EvaluationValues, ExtinguisherType } from "@interfaces";
 
 export type GroupedConceptKey =
@@ -20,6 +21,13 @@ export interface EvaluationNoveltyRecord {
 }
 
 export interface LocalEvaluation {
+  // Llave estable en el formulario (React key, id del elemento, edición).
+  // Antes la llave llevaba el índice: al agregar un extintor arriba cambiaba
+  // la de todas las tarjetas y React las volvía a montar todas (RUM: bloqueos
+  // de 3–5 s en inspecciones con 30–40 extintores).
+  uid: string;
+  // Ya estaba guardada en la inspección que se edita (?id=).
+  saved: boolean;
   emergencyTeamId: number;
   location: string;
   extinguisherNumber: string;
@@ -81,6 +89,8 @@ export const DUPLICATE_EVALUATION_TOAST_ID = "duplicate-evaluation";
 export const getDefaultEvaluationFromEmergencyTeam = (
   emergencyTeam: EmergencyTeam,
 ): LocalEvaluation => ({
+  uid: `team-${emergencyTeam.id}`,
+  saved: false,
   emergencyTeamId: emergencyTeam.id,
   location: emergencyTeam.location,
   extinguisherNumber: emergencyTeam.extinguisherNumber.toString(),
@@ -104,6 +114,30 @@ export const getDefaultEvaluationFromEmergencyTeam = (
 
 // Límite del API para las observaciones de cada evaluación.
 export const OBSERVATIONS_MAX_LENGTH = 500;
+
+/** id del elemento de la evaluación en la página (para llevarla a la vista). */
+export const evaluationElementId = (uid: string) => `evaluacion-${uid}`;
+
+/** Conceptos que no cumplen y que no aplican de una evaluación. */
+export const noveltyCounts = (evaluation: Pick<LocalEvaluation, "noveltyRecords">) => {
+  const nonCompliant = evaluation.noveltyRecords.filter(
+    ({ status }) => status === EvaluationValues.NC,
+  ).length;
+  return { nonCompliant, notApplicable: evaluation.noveltyRecords.length - nonCompliant };
+};
+
+/** "YYYY-MM-DD" → "DD/MM/YYYY"; vacío → null (falta elegirla). */
+export const formatEvaluationDate = (value: string) =>
+  value ? dayjs(value).format("DD/MM/YYYY") : null;
+
+/**
+ * Número del equipo de emergencia en el QR: el QR impreso puede traer solo el
+ * número o una URL que lo contiene. null si no trae ninguno.
+ */
+export const parseQrToEmergencyTeamId = (rawValue: string) => {
+  const match = rawValue.trim().match(/\d+/);
+  return match ? Number(match[0]) : null;
+};
 
 // Etiquetas de los campos de una evaluación, como se ven en la tarjeta.
 const evaluationFieldLabels: Record<string, string> = {

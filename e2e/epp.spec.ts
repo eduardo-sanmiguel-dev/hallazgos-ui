@@ -741,6 +741,34 @@ test.describe("EPP: firma en celular", () => {
     expect(saved.background).toBe("rgb(255, 255, 255)");
   });
 
+  // RUM: "Guardar firma" tardaba 0.3–0.8 s en una tablet (se leían y
+  // recorrían todos los píxeles del lienzo). El recorte sale de los puntos del
+  // trazo; la tinta sigue completa, con su margen.
+  test("guardar la firma no lee los píxeles del lienzo y no corta el trazo", async ({ page }) => {
+    await page.addInitScript(() => {
+      const state = window as unknown as { __imageReads: number };
+      state.__imageReads = 0;
+      const proto = CanvasRenderingContext2D.prototype;
+      const original = Object.getOwnPropertyDescriptor(proto, "getImageData")!
+        .value as CanvasRenderingContext2D["getImageData"];
+      proto.getImageData = function (this: CanvasRenderingContext2D, ...args) {
+        if (this.canvas.isConnected) state.__imageReads++;
+        return Reflect.apply(original, this, args) as ImageData;
+      };
+    });
+    const { dialog, signature, canvas } = await openSignature(page);
+    await sign(page, canvas);
+    await signature.getByRole("button", { name: "Guardar" }).click();
+    const preview = dialog.getByAltText("Firma del colaborador");
+    await expect(preview).toBeVisible();
+    expect(await page.evaluate(() => (window as { __imageReads?: number }).__imageReads)).toBe(0);
+
+    const saved = await savedSignature(preview);
+    expect(saved.top).toBeGreaterThanOrEqual(6);
+    expect(saved.left).toBeGreaterThanOrEqual(6);
+    expect(saved.corner).toEqual([0, 0, 0, 0]);
+  });
+
   test.describe("celular de alta densidad", () => {
     test.use({
       viewport: { width: 844, height: 390 },

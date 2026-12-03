@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vite-plus/test";
 import {
+  SIGNATURE_PEN_MAX_WIDTH,
   signatureInkBounds,
   signatureOutputSize,
+  signatureStrokeBounds,
 } from "../../app/features/epp/_lib/signatureImage";
 
 describe("Firma: recorte independiente del empaquetador", () => {
@@ -22,5 +24,33 @@ describe("Firma: recorte independiente del empaquetador", () => {
       height: 200,
     });
     expect(signatureOutputSize(1, 1)).toEqual({ inkWidth: 1, inkHeight: 1, width: 17, height: 17 });
+  });
+  // Antes se leían y recorrían todos los píxeles del lienzo (0.3–0.8 s en
+  // una tablet al tocar "Guardar firma"); ahora salen de los puntos.
+  test("con los puntos del trazo, a la densidad del lienzo y con el grosor de la pluma", () => {
+    const strokes = [
+      [{ x: 10, y: 20 }],
+      [
+        { x: 30, y: 5 },
+        { x: 50, y: 25 },
+      ],
+    ];
+    expect(signatureStrokeBounds(strokes, 2, 1000, 400, 2)).toEqual({
+      left: 16,
+      top: 6,
+      width: 88,
+      height: 48,
+    });
+    expect(SIGNATURE_PEN_MAX_WIDTH).toBe(3.5);
+  });
+  test("no se sale del lienzo y sin puntos no hay límites", () => {
+    expect(signatureStrokeBounds([[{ x: 0, y: 0 }]], 1, 4, 3)).toEqual({
+      left: 0,
+      top: 0,
+      width: 4,
+      height: 3,
+    });
+    expect(signatureStrokeBounds([], 2, 100, 100)).toBeNull();
+    expect(signatureStrokeBounds([[]], 2, 100, 100)).toBeNull();
   });
 });
