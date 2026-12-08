@@ -140,6 +140,14 @@ test.describe("EPP: entregas", () => {
         new URL(request.url()).pathname.endsWith("/api/v1/employees") && request.method() === "GET",
     );
 
+    // Quien entra a registrar no carga la lista (ni al entrar ni al guardar).
+    const listRequests: string[] = [];
+    page.on("request", (request) => {
+      const url = new URL(request.url());
+      if (url.pathname.endsWith("/api/v1/epps") && url.searchParams.has("page"))
+        listRequests.push(request.url());
+    });
+
     await page.goto("/epp");
     await page.getByRole("button", { name: "Registrar entrega" }).click();
     const dialog = page.getByRole("dialog");
@@ -212,6 +220,8 @@ test.describe("EPP: entregas", () => {
     // Al guardar se avisa y el diálogo se cierra.
     await expect(toast(page, "Entrega de EPP registrada correctamente")).toBeVisible();
     await expect(dialog).toBeHidden();
+    await page.waitForLoadState("networkidle");
+    expect(listRequests).toEqual([]);
     expect(errors).toEqual([]);
   });
 
@@ -358,6 +368,60 @@ test.describe("EPP: lista de entregas", () => {
     await expect(page.getByText("Elige una planta")).toHaveCount(0);
   });
 
+  // En producción ~2 de 3 visitas solo registran: la lista se pide al buscar,
+  // filtrar o con "Ver todas las entregas".
+  test("la lista no se carga al entrar; aparece al buscar o al pedirla", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const listRequests: URL[] = [];
+    await page.route(
+      (url) => url.pathname.endsWith("/api/v1/epps") && url.searchParams.has("page"),
+      (route) => {
+        listRequests.push(new URL(route.request().url()));
+        return route.fulfill({ json: { data: [], count: 0, page: 1, limit: 10 } });
+      },
+    );
+    await page.goto("/epp");
+    const [plant] = await sessionPlants(page);
+    const filters = page.getByRole("region", { name: "Filtros" });
+    await openFilters(page);
+    if (await filters.getByRole("combobox", { name: "Planta" }).isVisible()) {
+      await pickOption(page, "Planta", plant.name);
+    }
+
+    const prompt = page.getByText("Consulta de entregas");
+    await expect(prompt).toBeVisible();
+    await expect(page.getByRole("button", { name: "Registrar entrega" })).toBeVisible();
+    // Sin lista no hay conteo, orden ni "Actualizar".
+    await expect(filters.getByText(/\d+ registros?/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Actualizar" })).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    expect(listRequests).toEqual([]);
+
+    // Buscar muestra la lista con la búsqueda.
+    const search = page.getByLabel("Colaborador (nombre o cédula)");
+    await search.fill("ana");
+    await expect.poll(() => listRequests.at(-1)?.searchParams.get("search")).toBe("ana");
+    await expect(prompt).toHaveCount(0);
+    await expect(page.getByText("Sin resultados")).toBeVisible();
+
+    // Al limpiarla vuelve la invitación, sin otra consulta.
+    const loaded = listRequests.length;
+    await search.fill("");
+    await expect(prompt).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(listRequests).toHaveLength(loaded);
+
+    // "Ver todas las entregas" carga la lista sin filtros.
+    const showAll = page.getByRole("button", { name: "Ver todas las entregas" });
+    await expect(showAll).toHaveAttribute("data-dd-action-name", "Ver todas las entregas de EPP");
+    await showAll.click();
+    await expect.poll(() => listRequests.length).toBe(loaded + 1);
+    expect(listRequests.at(-1)!.searchParams.has("search")).toBe(false);
+    await expect(page.getByText("Sin entregas de EPP")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Actualizar" })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
   const SIGNATURE =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
@@ -412,6 +476,9 @@ test.describe("EPP: lista de entregas", () => {
     if (await filters.getByRole("combobox", { name: "Planta" }).isVisible()) {
       await pickOption(page, "Planta", plant.name);
     }
+    // La lista no se carga al entrar: se pide (con la pantalla ya cargada).
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Ver todas las entregas" }).click();
     await expect(page.getByText("E2E Ana")).toBeVisible();
     return { plant, userId, listRequests };
   };
@@ -638,6 +705,8 @@ test.describe("EPP: lista de entregas", () => {
       if (await filters.getByRole("combobox", { name: "Planta" }).isVisible()) {
         await pickOption(page, "Planta", plant.name);
       }
+      await page.waitForLoadState("networkidle");
+      await page.getByRole("button", { name: "Ver todas las entregas" }).click();
 
       await expect(page.getByText("Sin entregas de EPP")).toBeVisible();
       await expect(page.getByText("No hay registros de EPP para esta planta.")).toBeVisible();

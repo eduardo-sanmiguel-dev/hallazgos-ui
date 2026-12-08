@@ -43,7 +43,8 @@ interface Props {
   manufacturingPlants: { id: number; name: string }[];
   filters: IFiltersEpp;
   setFilters: (filters: IFiltersEpp) => void;
-  count: number;
+  // Sin lista a la vista (aún no se consulta), sin conteo.
+  count?: number;
   // Orden de la tabla: referencia y controles en la barra.
   sort?: TableSortControl;
 }
