@@ -9,6 +9,8 @@ import "highcharts/esm/modules/accessibility.src.js";
 import { EVIDENCE_STATUS_COLOR } from "@shared/constants/semanticTones";
 import { useDashboardChart } from "../_components/useDashboardSummary";
 import { optionsChartDefault } from "@shared/libs";
+import { useRouter } from "@shared/navigation";
+import { drillDownHint, hallazgosHref } from "../_lib/hallazgosLink";
 
 interface Props {
   filters: {
@@ -34,6 +36,7 @@ function countLabel(this: Highcharts.Point) {
 
 const AssignedResponsibleChart = ({ filters }: Props) => {
   const theme = useTheme();
+  const router = useRouter();
   const { data: chartData = null } = useDashboardChart("assigned-responsibles", filters);
 
   const hasCompleteFilters =
@@ -67,6 +70,17 @@ const AssignedResponsibleChart = ({ filters }: Props) => {
       }),
     [categories, series],
   );
+
+  // Clic (o Enter) en una barra: la lista con esa persona y ese estatus. Sin
+  // ids (respuesta en caché de antes del cambio), no abre nada.
+  const responsibleIds = chartData?.ids;
+  const openBar = (event: Highcharts.PointClickEventObject) => {
+    const id = responsibleIds?.[event.point.index];
+    if (id === undefined) return;
+    router.push(
+      hallazgosHref(filters, { responsibleIds: [id], states: [event.point.series.name] }),
+    );
+  };
 
   const chartHeight = useMemo(
     () => Math.max(520, categoriesWithTotals.length * 34 + 180),
@@ -152,6 +166,7 @@ const AssignedResponsibleChart = ({ filters }: Props) => {
           tooltip: {
             headerFormat: '<span style="font-size: 10px">{point.key}</span><br/>',
             pointFormat: "{series.name}: <b>{point.y}</b><br/>",
+            footerFormat: drillDownHint(!!responsibleIds?.length),
             backgroundColor: isDarkMode ? "#0f172a" : "#ffffff",
             borderColor: chartBorderColor,
             style: {
@@ -160,6 +175,8 @@ const AssignedResponsibleChart = ({ filters }: Props) => {
           },
           plotOptions: {
             bar: {
+              cursor: "pointer",
+              point: { events: { click: openBar } },
               borderRadius: "50%",
               dataLabels: {
                 enabled: true,

@@ -32,8 +32,8 @@ const clickOnShape = async (page: Page, shape: ReturnType<Page["locator"]>) => {
   const point = await shape.evaluate((element) => {
     element.scrollIntoView({ block: "center" });
     const box = element.getBoundingClientRect();
-    for (let y = 0.05; y < 1; y += 0.05) {
-      for (let x = 0.05; x < 1; x += 0.05) {
+    for (let y = 0.02; y < 1; y += 0.02) {
+      for (let x = 0.02; x < 1; x += 0.02) {
         const px = box.left + box.width * x;
         const py = box.top + box.height * y;
         if (document.elementFromPoint(px, py) === element) return { x: px, y: py };
@@ -174,6 +174,61 @@ test.describe("Dashboard", () => {
       await clickOnShape(page, slice);
       await expect(page).toHaveURL(/\/hallazgos\?manufacturingPlantId=\d+&startDate=/);
       await expect(page).toHaveURL(param);
+      await page.goBack();
+      await page.waitForLoadState("networkidle");
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test("el clic en el flujo y en las barras de responsables abre esos hallazgos", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const errors = trackPageErrors(page);
+    await choosePlantAndWait(page);
+
+    const cases = [
+      // Flujo zona -> estatus: un enlace lleva la zona y el estatus.
+      {
+        chart: page.locator("[data-dashboard-export=chart]:has(.highcharts-sankey-series)"),
+        shape: ".highcharts-sankey-series path.highcharts-point:not(.highcharts-node)",
+        params: [/[?&]areaIds=\d+/, /[?&]states=[^&]+/],
+      },
+      {
+        chart: charts(page).filter({
+          has: page.locator(".highcharts-title", { hasText: "Hallazgos por responsable" }),
+        }),
+        shape: ".highcharts-bar-series .highcharts-point",
+        params: [/[?&]responsibleIds=\d+(&|$)/, /[?&]states=[^&]+/],
+      },
+    ];
+    for (const { chart, shape, params } of cases) {
+      // Se montan al acercarse (LazyChart): bajar hasta que aparezca.
+      await expect(async () => {
+        await page.mouse.wheel(0, 600);
+        await expect(chart).toHaveCount(1, { timeout: 500 });
+      }).toPass({ timeout: 30_000 });
+      // Al terminar la animación; el primero que se pueda tocar (en el flujo
+      // los enlaces se enciman y pueden ser delgados).
+      await page.waitForTimeout(1_000);
+      const index = await chart.locator(shape).evaluateAll((elements) =>
+        elements.findIndex((element) => {
+          element.scrollIntoView({ block: "center" });
+          const box = element.getBoundingClientRect();
+          for (let y = 0.02; y < 1; y += 0.02)
+            for (let x = 0.02; x < 1; x += 0.02)
+              if (
+                document.elementFromPoint(box.left + box.width * x, box.top + box.height * y) ===
+                element
+              )
+                return true;
+          return false;
+        }),
+      );
+      expect(index).toBeGreaterThanOrEqual(0);
+      await clickOnShape(page, chart.locator(shape).nth(index));
+      await expect(page).toHaveURL(/\/hallazgos\?manufacturingPlantId=\d+&startDate=/);
+      for (const param of params) await expect(page).toHaveURL(param);
       await page.goBack();
       await page.waitForLoadState("networkidle");
     }

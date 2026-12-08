@@ -17,7 +17,9 @@ export interface HallazgosLinkFilters {
  */
 export const hallazgosHref = (
   filters: HallazgosLinkFilters,
-  override: Partial<Pick<HallazgosLinkFilters, "mainTypeIds" | "areaIds" | "states">> = {},
+  override: Partial<
+    Pick<HallazgosLinkFilters, "mainTypeIds" | "areaIds" | "responsibleIds" | "states">
+  > = {},
 ) => {
   const merged = { ...filters, ...override };
   const params = new URLSearchParams();

@@ -86,6 +86,9 @@ export interface ResponseDashboardAssignedResponsiblesByFilters {
   startDate: string;
   endDate: string;
   categories: string[];
+  // Id de cada categoría (mismo orden), para abrir la lista filtrada; ausente
+  // en respuestas en caché de antes del cambio.
+  ids?: number[];
   series: {
     name: string;
     data: number[];
@@ -110,6 +113,8 @@ export interface ResponseDashboardSankeyByFilters {
     id: string;
     name: string;
     column: number;
+    // Solo en zonas (columna 0): ids para abrir la lista; vacío en "Sin zona".
+    areaIds?: number[];
   }[];
   links: {
     from: string;

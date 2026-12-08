@@ -9,6 +9,8 @@ import "highcharts/esm/modules/sankey.src.js";
 
 import { useDashboardChart } from "../_components/useDashboardSummary";
 import { optionsChartDefault } from "@shared/libs";
+import { useRouter } from "@shared/navigation";
+import { drillDownHint, hallazgosHref } from "../_lib/hallazgosLink";
 
 interface Props {
   filters: {
@@ -28,6 +30,7 @@ interface Props {
 
 const SankeyDiagramChart = ({ filters }: Props) => {
   const theme = useTheme();
+  const router = useRouter();
   const { data: sankeyData = null } = useDashboardChart("sankey", filters);
 
   const hasCompleteFilters =
@@ -42,6 +45,40 @@ const SankeyDiagramChart = ({ filters }: Props) => {
     () => (sankeyData?.links || []).map((item) => [item.from, item.to, item.weight]),
     [sankeyData],
   );
+
+  // Las zonas abren la lista si traen sus ids ("Sin zona" no); los estatus,
+  // siempre.
+  const sankeyNodes = useMemo(
+    () =>
+      (sankeyData?.nodes || []).map((node) => ({
+        ...node,
+        hint: drillDownHint(node.column === 1 || !!node.areaIds?.length),
+      })),
+    [sankeyData],
+  );
+
+  type SankeyClick = Highcharts.Point & {
+    isNode?: boolean;
+    options: { areaIds?: number[]; column?: number };
+    fromNode?: { options: { areaIds?: number[] } };
+    toNode?: { name: string };
+  };
+  // Clic (o Enter) en una zona, un estatus o el flujo entre ambos: la lista
+  // de hallazgos con esos filtros.
+  const openPoint = (point: SankeyClick) => {
+    if (point.isNode && point.options.column === 1) {
+      router.push(hallazgosHref(filters, { states: [point.name] }));
+      return;
+    }
+    const areaIds = point.isNode ? point.options.areaIds : point.fromNode?.options.areaIds;
+    if (!areaIds?.length) return;
+    router.push(
+      hallazgosHref(filters, {
+        areaIds,
+        ...(!point.isNode && point.toNode && { states: [point.toNode.name] }),
+      }),
+    );
+  };
 
   return (
     <Chart
@@ -88,7 +125,8 @@ const SankeyDiagramChart = ({ filters }: Props) => {
           },
           tooltip: {
             pointFormat:
-              "<b>{point.fromNode.name}</b> -> <b>{point.toNode.name}</b>: <b>{point.weight}</b> hallazgos",
+              "<b>{point.fromNode.name}</b> -> <b>{point.toNode.name}</b>: <b>{point.weight}</b> hallazgos{point.fromNode.options.hint}",
+            nodeFormat: "<b>{point.name}</b>: <b>{point.sum}</b> hallazgos{point.options.hint}",
             backgroundColor: isDarkMode ? "#0f172a" : "#ffffff",
             borderColor: chartBorderColor,
             style: {
@@ -97,6 +135,13 @@ const SankeyDiagramChart = ({ filters }: Props) => {
           },
           plotOptions: {
             sankey: {
+              cursor: "pointer",
+              point: {
+                events: {
+                  click: (event: Highcharts.PointClickEventObject) =>
+                    openPoint(event.point as SankeyClick),
+                },
+              },
               nodeWidth: 24,
               nodePadding: 18,
               dataLabels: {
@@ -121,7 +166,7 @@ const SankeyDiagramChart = ({ filters }: Props) => {
           accessibility: {
             point: {
               valueDescriptionFormat:
-                "{index}. Desde {point.from} hacia {point.to}, {point.weight} hallazgos.",
+                "{index}. Desde {point.fromNode.name} hacia {point.toNode.name}, {point.weight} hallazgos.",
             },
           },
           legend: {
@@ -133,7 +178,7 @@ const SankeyDiagramChart = ({ filters }: Props) => {
               name: "Flujo",
               keys: ["from", "to", "weight"],
               data: sankeyLinks,
-              nodes: sankeyData?.nodes || [],
+              nodes: sankeyNodes,
             },
           ],
         } as Highcharts.Options

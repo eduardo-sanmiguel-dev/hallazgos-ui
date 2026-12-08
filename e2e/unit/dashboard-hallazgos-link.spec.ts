@@ -50,6 +50,10 @@ describe("Dashboard: enlace a la lista de hallazgos", () => {
 
     const type = query(hallazgosHref(filters, { mainTypeIds: [4] }));
     expect(type).toMatchObject({ mainTypeIds: "4", responsibleIds: "9" });
+
+    // Barra de responsables: esa persona y ese estatus.
+    const bar = query(hallazgosHref(filters, { responsibleIds: [12], states: ["En progreso"] }));
+    expect(bar).toMatchObject({ responsibleIds: "12", states: "En progreso", areaIds: "5,6" });
   });
 
   test("la ayuda del tooltip solo en puntos que abren la lista", () => {
