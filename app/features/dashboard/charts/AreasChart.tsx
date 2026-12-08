@@ -10,6 +10,8 @@ import { useDashboardChart } from "../_components/useDashboardSummary";
 import { optionsChartDefault } from "@shared/libs";
 import { centerTotalLabel } from "./centerTotalLabel";
 import { donutResponsive } from "./donutResponsive";
+import { useRouter } from "@shared/navigation";
+import { drillDownHint, hallazgosHref } from "../_lib/hallazgosLink";
 
 interface Props {
   filters: {
@@ -29,6 +31,7 @@ interface Props {
 
 const AreasChart = ({ filters }: Props) => {
   const theme = useTheme();
+  const router = useRouter();
   const { data: areasData = null } = useDashboardChart("areas", filters);
 
   const hasCompleteFilters =
@@ -38,7 +41,13 @@ const AreasChart = ({ filters }: Props) => {
     return areasData?.seriesData || [];
   }, [areasData]);
 
-  const chartSeriesData = useMemo(() => seriesData.filter((item) => item.y > 0), [seriesData]);
+  const chartSeriesData = useMemo(
+    () =>
+      seriesData
+        .filter((item) => item.y > 0)
+        .map((item) => ({ ...item, hint: drillDownHint(!!item.ids?.length) })),
+    [seriesData],
+  );
 
   const total = areasData?.total || 0;
   const isDarkMode = theme.palette.mode === "dark";
@@ -95,7 +104,8 @@ const AreasChart = ({ filters }: Props) => {
             },
           },
           tooltip: {
-            pointFormat: "{series.name}: <b>{point.y}</b> hallazgos ({point.percentage:.0f}%)",
+            pointFormat:
+              "{series.name}: <b>{point.y}</b> hallazgos ({point.percentage:.0f}%){point.hint}",
             backgroundColor: isDarkMode ? "#0f172a" : "#ffffff",
             borderColor: chartBorderColor,
             style: {
@@ -113,8 +123,17 @@ const AreasChart = ({ filters }: Props) => {
           },
           plotOptions: {
             series: {
-              allowPointSelect: true,
+              // Clic (o Enter con teclado) en una parte: la lista de
+              // hallazgos con esos filtros.
               cursor: "pointer",
+              point: {
+                events: {
+                  click: (event: Highcharts.PointClickEventObject) => {
+                    const { ids } = event.point.options as { ids?: number[] };
+                    if (ids?.length) router.push(hallazgosHref(filters, { areaIds: ids }));
+                  },
+                },
+              },
               borderRadius: 8,
               dataLabels: [
                 {

@@ -39,6 +39,21 @@ export interface ResponseDashboardStatusByFilters {
   } | null;
 }
 
+/** Zonas o clasificaciones de las gráficas (`areas-` y `main-types-by-filters`). */
+export interface ResponseDashboardGroupedByFilters {
+  total: number;
+  startDate: string;
+  endDate: string;
+  seriesData: {
+    name: string;
+    // Ids del catálogo de esa fila, para abrir la lista filtrada. Vacío en
+    // "Sin zona"/"Sin clasificacion"; ausente en respuestas de antes del
+    // cambio que aún estén en caché.
+    ids?: number[];
+    y: number;
+  }[];
+}
+
 export interface ResponseDashboardPriorityInterventionByFilters {
   total: number;
   totalWithPriority: number;

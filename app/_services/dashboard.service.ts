@@ -13,6 +13,7 @@ import {
   ResponseDashboardHeatmapByFilters,
   ResponseDashboardSankeyByFilters,
   ResponseDashboardSolidGaugeKpiByFilters,
+  ResponseDashboardGroupedByFilters,
   ResponseDashboardStatusByFilters,
 } from "@interfaces";
 
@@ -151,7 +152,7 @@ const findAreasByFilters = async ({
   mainTypeIds?: string[];
   states?: string[];
 }) => {
-  const { data } = await api.get<ResponseDashboardStatusByFilters>("/areas-by-filters", {
+  const { data } = await api.get<ResponseDashboardGroupedByFilters>("/areas-by-filters", {
     params: {
       manufacturingPlantId,
       startDate,
@@ -188,7 +189,7 @@ const findMainTypesByFilters = async ({
   mainTypeIds?: string[];
   states?: string[];
 }) => {
-  const { data } = await api.get<ResponseDashboardStatusByFilters>("/main-types-by-filters", {
+  const { data } = await api.get<ResponseDashboardGroupedByFilters>("/main-types-by-filters", {
     params: {
       manufacturingPlantId,
       startDate,

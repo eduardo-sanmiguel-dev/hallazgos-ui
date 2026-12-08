@@ -28,6 +28,7 @@ import {
 } from "@mui/material";
 import "dayjs/locale/es";
 import { useRouter } from "@shared/navigation";
+import { hallazgosHref } from "./_lib/hallazgosLink";
 import { toast } from "sonner";
 
 import { UserOption } from "@interfaces";
@@ -470,40 +471,7 @@ const DashboardPage = () => {
     .filter(Boolean)
     .join(" | ");
 
-  const handleGoToHallazgos = () => {
-    const params = new URLSearchParams();
-
-    if (filters.manufacturingPlantId) {
-      params.set("manufacturingPlantId", filters.manufacturingPlantId);
-    }
-
-    if (filters.startDate) {
-      params.set("startDate", filters.startDate);
-    }
-
-    if (filters.endDate) {
-      params.set("endDate", filters.endDate);
-    }
-
-    if (filters.mainTypeIds.length > 0) {
-      params.set("mainTypeIds", filters.mainTypeIds.join(","));
-    }
-
-    if (filters.areaIds.length > 0) {
-      params.set("areaIds", filters.areaIds.join(","));
-    }
-
-    if (filters.responsibleIds.length > 0) {
-      params.set("responsibleIds", filters.responsibleIds.join(","));
-    }
-
-    if (filters.states.length > 0) {
-      params.set("states", filters.states.join(","));
-    }
-
-    const queryString = params.toString();
-    router.push(queryString ? `/hallazgos?${queryString}` : "/hallazgos");
-  };
+  const handleGoToHallazgos = () => router.push(hallazgosHref(filters));
 
   const handleDownloadDashboardPdf = async () => {
     if (!filters.manufacturingPlantId || isDownloadingPdfReport) {

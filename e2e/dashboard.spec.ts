@@ -24,6 +24,28 @@ const choosePlantAndWait = async (page: Page) => {
   return plant;
 };
 
+/**
+ * Clic sobre la figura misma: el centro de una rebanada de dona puede caer en
+ * el hueco, así que se busca un punto donde la figura sea lo de encima.
+ */
+const clickOnShape = async (page: Page, shape: ReturnType<Page["locator"]>) => {
+  const point = await shape.evaluate((element) => {
+    element.scrollIntoView({ block: "center" });
+    const box = element.getBoundingClientRect();
+    for (let y = 0.05; y < 1; y += 0.05) {
+      for (let x = 0.05; x < 1; x += 0.05) {
+        const px = box.left + box.width * x;
+        const py = box.top + box.height * y;
+        if (document.elementFromPoint(px, py) === element) return { x: px, y: py };
+      }
+    }
+    return null;
+  });
+  expect(point).not.toBeNull();
+  await page.mouse.move(point!.x, point!.y);
+  await page.mouse.click(point!.x, point!.y);
+};
+
 test.describe("Dashboard", () => {
   test("filtra por fechas, zonas, responsables y clasificación", async ({ page }) => {
     // Un año de datos en 10 gráficas: con la suite completa tarda más.
@@ -130,6 +152,32 @@ test.describe("Dashboard", () => {
         .getByRole("region", { name: "Filtros" })
         .getByRole("button", { name: /^Estatus: Abierto, En progreso/ }),
     ).toBeVisible();
+  });
+
+  // Antes el clic en una dona solo separaba la rebanada; ahora abre la lista
+  // con ese estatus, zona o clasificación, conservando los demás filtros.
+  test("el clic en las donas abre los hallazgos de esa parte", async ({ page }) => {
+    test.setTimeout(90_000);
+    const errors = trackPageErrors(page);
+    // Los últimos 30 días (por omisión) de la base de desarrollo.
+    await choosePlantAndWait(page);
+
+    const cases = [
+      { chart: 0, param: /[?&]states=[^&]+/ },
+      { chart: 1, param: /[?&]areaIds=\d+/ },
+      { chart: 2, param: /[?&]mainTypeIds=\d+/ },
+    ];
+    for (const { chart, param } of cases) {
+      // La de clasificación se monta al acercarse (LazyChart).
+      await charts(page).nth(chart).scrollIntoViewIfNeeded();
+      const slice = charts(page).nth(chart).locator(".highcharts-series .highcharts-point").first();
+      await clickOnShape(page, slice);
+      await expect(page).toHaveURL(/\/hallazgos\?manufacturingPlantId=\d+&startDate=/);
+      await expect(page).toHaveURL(param);
+      await page.goBack();
+      await page.waitForLoadState("networkidle");
+    }
+    expect(errors).toEqual([]);
   });
 
   // Antes eran íconos sueltos en la barra de filtros y el histórico tapaba la

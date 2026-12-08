@@ -14,6 +14,8 @@ import {
 } from "../_components/useDashboardSummary";
 import { centerTotalLabel } from "./centerTotalLabel";
 import { donutResponsive } from "./donutResponsive";
+import { useRouter } from "@shared/navigation";
+import { drillDownHint, hallazgosHref } from "../_lib/hallazgosLink";
 
 interface Props {
   filters: {
@@ -35,6 +37,7 @@ const statusOrder = ["Abierto", "En progreso", "Cerrado", "Cancelado"];
 
 const StatusChart = ({ filters }: Props) => {
   const theme = useTheme();
+  const router = useRouter();
   // La misma consulta que usa la página para su estado (una sola petición).
   const statusData = useDashboardSummary(filters).data ?? null;
 
@@ -51,7 +54,13 @@ const StatusChart = ({ filters }: Props) => {
     }));
   }, [statusData]);
 
-  const chartSeriesData = useMemo(() => seriesData.filter((item) => item.y > 0), [seriesData]);
+  const chartSeriesData = useMemo(
+    () =>
+      seriesData
+        .filter((item) => item.y > 0)
+        .map((item) => ({ ...item, hint: drillDownHint(true) })),
+    [seriesData],
+  );
 
   const total = statusData?.total || 0;
   const isDarkMode = theme.palette.mode === "dark";
@@ -108,7 +117,8 @@ const StatusChart = ({ filters }: Props) => {
             },
           },
           tooltip: {
-            pointFormat: "{series.name}: <b>{point.y}</b> hallazgos ({point.percentage:.0f}%)",
+            pointFormat:
+              "{series.name}: <b>{point.y}</b> hallazgos ({point.percentage:.0f}%){point.hint}",
             backgroundColor: isDarkMode ? "#0f172a" : "#ffffff",
             borderColor: chartBorderColor,
             style: {
@@ -126,8 +136,15 @@ const StatusChart = ({ filters }: Props) => {
           },
           plotOptions: {
             series: {
-              allowPointSelect: true,
+              // Clic (o Enter con teclado) en una parte: la lista de
+              // hallazgos con esos filtros.
               cursor: "pointer",
+              point: {
+                events: {
+                  click: (event: Highcharts.PointClickEventObject) =>
+                    router.push(hallazgosHref(filters, { states: [event.point.name] })),
+                },
+              },
               borderRadius: 8,
               dataLabels: [
                 {
