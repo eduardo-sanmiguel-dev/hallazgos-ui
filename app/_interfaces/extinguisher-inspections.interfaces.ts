@@ -44,6 +44,9 @@ export interface ExtinguisherInspection {
     name: string;
   };
   evaluations: ExtinguisherInspectionEvaluation[];
+  // Solo en la lista: cuántas evaluaciones activas tiene (la lista ya no
+  // trae las evaluaciones).
+  evaluationsCount?: number;
   createdBy: {
     id: number;
     name: string;

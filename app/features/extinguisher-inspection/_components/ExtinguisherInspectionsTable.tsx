@@ -69,7 +69,8 @@ const columns: ResponsiveColumn<ExtinguisherInspection>[] = [
   {
     id: "evaluations",
     header: "Evaluaciones",
-    cell: (row) => row.evaluations?.length || 0,
+    // La API las cuenta; `evaluations` queda por si responde una API anterior.
+    cell: (row) => row.evaluationsCount ?? row.evaluations?.length ?? 0,
   },
   {
     id: "createdAt",

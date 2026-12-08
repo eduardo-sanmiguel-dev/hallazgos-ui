@@ -778,7 +778,8 @@ test.describe("Inspección de extintores", () => {
               manufacturingPlant: { id: 1, name: "E2E Planta" },
               responsible: { id: 1, name: "E2E Responsable" },
               createdBy: { id: 1, name: "E2E Autor" },
-              evaluations: [{ id: 1 }, { id: 2 }],
+              // La lista trae el conteo, no las evaluaciones.
+              evaluationsCount: 2,
             },
           ],
           count: 1,
@@ -794,6 +795,7 @@ test.describe("Inspección de extintores", () => {
       await expect(card).toContainText("Inspección #9600");
       await expect(card).toContainText("E2E Planta");
       await expect(card).toContainText("E2E Responsable");
+      await expect(card).toContainText(/Evaluaciones\s*2/);
       await expect(
         card.getByRole("button", {
           name: "Descargar Excel de la inspección 9600",
