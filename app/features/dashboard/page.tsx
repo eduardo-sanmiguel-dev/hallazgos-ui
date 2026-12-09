@@ -41,6 +41,7 @@ import CardTabs from "@shared/components/CardTabs";
 import EmptyState from "@shared/components/EmptyState";
 import ErrorState from "@shared/components/ErrorState";
 import KpiTile from "@shared/components/KpiTile";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import { accentCard } from "@shared/utils/accentCard";
 import { crossfade } from "@shared/utils/crossfade";
@@ -61,6 +62,7 @@ import PriorityInterventionChart from "./charts/PriorityInterventionChart";
 import RiskLevelChart from "./charts/RiskLevelChart";
 import { DashboardFiltersBar, type DashboardFilters } from "./_components/DashboardFiltersBar";
 import LazyChart, { LAZY_CHART_PENDING } from "./_components/LazyChart";
+import summaryBones from "./dashboard-summary.bones.json";
 import type { DashboardPdfHeader } from "./_lib/dashboardPdf";
 import {
   hasCompleteFilters,
@@ -70,6 +72,13 @@ import {
 
 // "Ampliar el periodo" del aviso sin hallazgos: un atajo del control de
 // periodo (antes, 90 días sueltos).
+// Esqueleto de lo que llega con el resumen (pnpm bones).
+const SUMMARY_BONES = "dashboard-summary";
+// Alto fijo de las gráficas del resumen: Highcharts llena su contenedor
+// (`height: 100%`); sin alto propio lo decidía al dibujar y variaba unos px
+// entre cargas, lo que movía la página respecto del esqueleto.
+const SUMMARY_CHART_HEIGHT = 500;
+
 const WIDER_PRESET = "last3";
 const WIDER_LABEL = PERIOD_PRESETS.find(({ value }) => value === WIDER_PRESET)!.label.toLowerCase();
 
@@ -294,9 +303,18 @@ const DashboardPage = () => {
       ? summary.data.periodo
       : null;
   const previousName = comparison ? periodLabel(comparison.anterior) : "";
-  const periodDescription = currentRange
-    ? `${periodLabel(currentRange)}${previousName ? ` comparado con ${previousName}` : ""}`
-    : undefined;
+  // Mientras llega la comparación, su lugar: el renglón no salta (en
+  // celular la leyenda completa ocupa dos).
+  const periodDescription = !currentRange ? undefined : previousName ? (
+    `${periodLabel(currentRange)} comparado con ${previousName}`
+  ) : summary.isFetching ? (
+    <>
+      {periodLabel(currentRange)} comparado con{" "}
+      <Skeleton sx={{ display: "inline-block", width: "9.5em" }} />
+    </>
+  ) : (
+    periodLabel(currentRange)
+  );
 
   // Indicadores del periodo con su variación (antes solo había gráficas).
   const countOf = (
@@ -588,15 +606,12 @@ const DashboardPage = () => {
               {!showCharts && (
                 <Grid size={{ xs: 12 }}>
                   {screenState === "loading" ? (
-                    <Box component="output" aria-label="Cargando gráficas">
-                      <Grid container spacing={2}>
-                        {[0, 1].map((index) => (
-                          <Grid key={index} size={{ xs: 12, md: 6 }}>
-                            <Skeleton variant="rounded" height={320} />
-                          </Grid>
-                        ))}
-                      </Grid>
-                    </Box>
+                    <BoneSkeleton
+                      name={SUMMARY_BONES}
+                      bones={summaryBones}
+                      loading
+                      label="Cargando gráficas"
+                    />
                   ) : screenState === "error" ? (
                     <Paper sx={{ p: 2 }}>
                       <ErrorState
@@ -643,53 +658,6 @@ const DashboardPage = () => {
                 </Grid>
               )}
 
-              {showCharts && !isHeatmapView && (
-                <Grid size={{ xs: 12 }}>
-                  <Box
-                    component="section"
-                    aria-label="Indicadores del periodo"
-                    sx={{
-                      display: "grid",
-                      gap: 2,
-                      gridTemplateColumns: {
-                        xs: "repeat(2, minmax(0, 1fr))",
-                        md: `repeat(${Math.min(3, kpiTiles.length)}, minmax(0, 1fr))`,
-                        lg: `repeat(${kpiTiles.length}, minmax(0, 1fr))`,
-                      },
-                      // Dos por fila en celular: el último, solo, a lo ancho.
-                      "& > :last-child:nth-of-type(odd)": {
-                        gridColumn: { xs: "1 / -1", md: "auto" },
-                      },
-                    }}
-                  >
-                    {kpiTiles.map((tile) => (
-                      <KpiTile
-                        key={tile.label}
-                        label={tile.label}
-                        icon={tile.icon}
-                        value={
-                          tile.points
-                            ? `${formatCount(tile.current, 1)}%`
-                            : formatCount(tile.current)
-                        }
-                        caption={tile.caption}
-                        delta={
-                          typeof tile.previous === "number"
-                            ? {
-                                current: tile.current,
-                                previous: tile.previous,
-                                mode: tile.points ? "points" : "relative",
-                                polarity: tile.polarity,
-                                comparedTo: previousName,
-                              }
-                            : undefined
-                        }
-                      />
-                    ))}
-                  </Box>
-                </Grid>
-              )}
-
               {showCharts && isHeatmapView && (
                 <Grid
                   size={{
@@ -709,33 +677,82 @@ const DashboardPage = () => {
                 </Grid>
               )}
 
+              {/* Indicadores y las dos primeras gráficas: lo que llega con el
+                  resumen, medido para su esqueleto (pnpm bones). */}
               {showCharts && !isHeatmapView && (
-                <Grid
-                  size={{
-                    xs: 12,
-                    sm: 12,
-                    md: 6,
-                  }}
-                  data-dashboard-export="chart"
-                >
-                  <Paper sx={{ p: 2 }}>
-                    <StatusChart filters={queryFilters} />
-                  </Paper>
-                </Grid>
-              )}
-
-              {showCharts && !isHeatmapView && (
-                <Grid
-                  size={{
-                    xs: 12,
-                    sm: 12,
-                    md: 6,
-                  }}
-                  data-dashboard-export="chart"
-                >
-                  <Paper sx={{ p: 2 }}>
-                    <AreasChart filters={queryFilters} />
-                  </Paper>
+                <Grid size={{ xs: 12 }}>
+                  <BoneSkeleton name={SUMMARY_BONES} bones={summaryBones} loading={false}>
+                    <Grid container spacing={2}>
+                      <Grid size={{ xs: 12 }}>
+                        <Box
+                          component="section"
+                          aria-label="Indicadores del periodo"
+                          sx={{
+                            display: "grid",
+                            gap: 2,
+                            gridTemplateColumns: {
+                              xs: "repeat(2, minmax(0, 1fr))",
+                              md: `repeat(${Math.min(3, kpiTiles.length)}, minmax(0, 1fr))`,
+                              lg: `repeat(${kpiTiles.length}, minmax(0, 1fr))`,
+                            },
+                            // Dos por fila en celular: el último, solo, a lo ancho.
+                            "& > :last-child:nth-of-type(odd)": {
+                              gridColumn: { xs: "1 / -1", md: "auto" },
+                            },
+                          }}
+                        >
+                          {kpiTiles.map((tile) => (
+                            <KpiTile
+                              key={tile.label}
+                              label={tile.label}
+                              icon={tile.icon}
+                              value={
+                                tile.points
+                                  ? `${formatCount(tile.current, 1)}%`
+                                  : formatCount(tile.current)
+                              }
+                              caption={tile.caption}
+                              delta={
+                                typeof tile.previous === "number"
+                                  ? {
+                                      current: tile.current,
+                                      previous: tile.previous,
+                                      mode: tile.points ? "points" : "relative",
+                                      polarity: tile.polarity,
+                                      comparedTo: previousName,
+                                    }
+                                  : undefined
+                              }
+                            />
+                          ))}
+                        </Box>
+                      </Grid>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          sm: 12,
+                          md: 6,
+                        }}
+                        data-dashboard-export="chart"
+                      >
+                        <Paper sx={{ height: SUMMARY_CHART_HEIGHT, p: 2 }}>
+                          <StatusChart filters={queryFilters} />
+                        </Paper>
+                      </Grid>
+                      <Grid
+                        size={{
+                          xs: 12,
+                          sm: 12,
+                          md: 6,
+                        }}
+                        data-dashboard-export="chart"
+                      >
+                        <Paper sx={{ height: SUMMARY_CHART_HEIGHT, p: 2 }}>
+                          <AreasChart filters={queryFilters} />
+                        </Paper>
+                      </Grid>
+                    </Grid>
+                  </BoneSkeleton>
                 </Grid>
               )}
 

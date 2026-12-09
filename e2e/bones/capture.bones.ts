@@ -69,6 +69,14 @@ const prepareAndSnapshot = async (
   // Barras de progreso: el riel completo, no la parte llena (que MUI recorre
   // con translateX).
   content.querySelectorAll('[role="progressbar"] > *').forEach(hide);
+  // Gráficas de Highcharts: un bloque del tamaño de la gráfica.
+  content.querySelectorAll(".highcharts-container > *").forEach(hide);
+  // Lo que solo leen los lectores de pantalla (cajas de 1 px, como las
+  // regiones de accesibilidad de Highcharts).
+  content.querySelectorAll("*").forEach((node) => {
+    const { width, height } = node.getBoundingClientRect();
+    if (getComputedStyle(node).position === "absolute" && (width <= 1 || height <= 1)) hide(node);
+  });
   // Lo fijo a la ventana (barras al pie) no tiene lugar en el contenido.
   content.querySelectorAll("*").forEach((node) => {
     if (getComputedStyle(node).position === "fixed") hide(node);
@@ -169,6 +177,7 @@ for (const target of BONE_TARGETS) {
       const page = await context.newPage();
       await routeBoneTarget(page, target);
       await page.goto(target.path);
+      await target.prepare?.(page);
       await target.ready(page);
       // Catálogos de los selectores y fuentes: el alto de los textos depende de ellas.
       await page.waitForLoadState("networkidle");

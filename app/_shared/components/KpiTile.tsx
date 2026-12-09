@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 
-import { Box, Paper, Skeleton, Tooltip, Typography } from "@mui/material";
+import { Box, Paper, Tooltip, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import ArrowDropUpIcon from "@mui/icons-material/ArrowDropUp";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
@@ -32,7 +32,6 @@ interface Props {
   value: string;
   caption?: ReactNode;
   delta?: KpiDelta;
-  isLoading?: boolean;
   // Ícono del indicador (en un círculo verde tenue, arriba a la derecha).
   icon?: ReactNode;
 }
@@ -112,7 +111,7 @@ function DeltaRow({ delta }: { delta: KpiDelta }) {
 
 // Indicador principal de un tablero (dashboard, análisis EPP): un número,
 // su variación contra el periodo anterior y contexto.
-export default function KpiTile({ label, value, caption, delta, isLoading, icon }: Props) {
+export default function KpiTile({ label, value, caption, delta, icon }: Props) {
   return (
     <Paper
       variant="outlined"
@@ -155,31 +154,22 @@ export default function KpiTile({ label, value, caption, delta, isLoading, icon 
           </Box>
         )}
       </Box>
-      {isLoading ? (
-        <>
-          <Skeleton variant="text" width="60%" sx={{ fontSize: "2rem" }} />
-          <Skeleton variant="text" width="80%" />
-        </>
-      ) : (
-        <>
-          <Typography
-            component="p"
-            sx={{
-              fontSize: { xs: "1.75rem", md: "2rem" },
-              fontWeight: 700,
-              lineHeight: 1.15,
-              color: "text.primary",
-            }}
-          >
-            {value}
-          </Typography>
-          {delta && <DeltaRow delta={delta} />}
-          {caption && (
-            <Typography variant="caption" color="text.secondary">
-              {caption}
-            </Typography>
-          )}
-        </>
+      <Typography
+        component="p"
+        sx={{
+          fontSize: { xs: "1.75rem", md: "2rem" },
+          fontWeight: 700,
+          lineHeight: 1.15,
+          color: "text.primary",
+        }}
+      >
+        {value}
+      </Typography>
+      {delta && <DeltaRow delta={delta} />}
+      {caption && (
+        <Typography variant="caption" color="text.secondary">
+          {caption}
+        </Typography>
       )}
     </Paper>
   );

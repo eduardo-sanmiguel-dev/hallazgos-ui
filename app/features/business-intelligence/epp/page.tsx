@@ -26,6 +26,7 @@ import { crossfade } from "@shared/utils/crossfade";
 
 import CardTabs from "@shared/components/CardTabs";
 import KpiTile from "@shared/components/KpiTile";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import OutOfRangePanel from "./_components/OutOfRangePanel";
 import PeriodFilter from "@shared/components/PeriodFilter";
 import { DEFAULT_PERIOD, presetRange, type PeriodValue } from "@shared/utils/period";
@@ -44,6 +45,11 @@ import SpendShareChart from "./charts/SpendShareChart";
 import UnitsByEquipmentChart from "./charts/UnitsByEquipmentChart";
 import DeliveriesRangeChart from "./charts/DeliveriesRangeChart";
 import EmployeesWithDeliveryChart from "./charts/EmployeesWithDeliveryChart";
+import eppBones from "./bi-epp.bones.json";
+
+// Esqueleto de la primera carga: indicadores, pestañas y gráficas (pnpm
+// bones).
+const BONES_NAME = "bi-epp";
 
 // Configuración de la planta que necesita un indicador para tener sentido:
 // - prices: algún equipo con precio (si no, todo saldría en $0);
@@ -191,7 +197,15 @@ const EPPCharts = () => {
     <>
       <PageHeader
         title="Análisis de datos EPP"
-        description={data ? `${currentName} comparado con ${previousName}` : undefined}
+        description={
+          data ? (
+            `${currentName} comparado con ${previousName}`
+          ) : isError ? undefined : (
+            // El periodo lo calcula la API: mientras, su renglón, para que el
+            // encabezado no salte al llegar.
+            <Skeleton width="18em" />
+          )
+        }
       >
         <Box
           sx={{
@@ -230,8 +244,10 @@ const EPPCharts = () => {
               isRetrying={isLoading}
             />
           </Paper>
+        ) : isFirstLoad ? (
+          <BoneSkeleton name={BONES_NAME} bones={eppBones} loading label="Cargando análisis" />
         ) : (
-          <>
+          <BoneSkeleton name={BONES_NAME} bones={eppBones} loading={false}>
             {hiddenNotice && (
               <Alert severity="info" sx={{ mb: 2 }}>
                 {hiddenNotice} Puedes capturarlos en{" "}
@@ -330,7 +346,6 @@ const EPPCharts = () => {
                       icon={icon}
                       value={value}
                       caption={caption}
-                      isLoading={isFirstLoad}
                       delta={
                         delta
                           ? {
@@ -398,21 +413,14 @@ const EPPCharts = () => {
                           lg: chart.fullWidth || chart === loneHalf ? 12 : 6,
                         }}
                       >
-                        {data ? (
-                          <Component data={data} />
-                        ) : (
-                          <Paper variant="outlined" sx={{ p: 2 }}>
-                            <Skeleton variant="text" width="45%" />
-                            <Skeleton variant="rounded" height={300} sx={{ mt: 1 }} />
-                          </Paper>
-                        )}
+                        <Component data={data} />
                       </Grid>
                     );
                   })}
                 </Grid>
               </>
             )}
-          </>
+          </BoneSkeleton>
         )}
       </Box>
     </>

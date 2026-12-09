@@ -16,9 +16,11 @@ import {
 
 // Lo que se compara hueso con hueso; los textos solo por su inicio y alto
 // (el hueso mide el texto, la caja puede ser más ancha). Un campo es un solo
-// hueso: los botones dentro de él (p. ej. limpiar) no tienen el suyo.
+// hueso: los botones dentro de él (p. ej. limpiar) no tienen el suyo, ni los
+// de una gráfica (leyenda de Highcharts), que es un solo hueso.
+const CHART = ".highcharts-container";
 const CHECKED = {
-  boxes: `button:not(:is(${BONE_FIELDS}) *), ${BONE_FIELDS}`,
+  boxes: `button:not(:is(${BONE_FIELDS}, ${CHART}) *), ${BONE_FIELDS}, ${CHART}`,
   texts: "h1, h2",
 };
 
@@ -34,6 +36,35 @@ const holdRecord = async (page: Page, target: BoneTarget) => {
   const held = new Promise<void>((resolve) => (release = resolve));
   await routeBoneTarget(page, target, held);
   return release;
+};
+
+// Se mide donde todo queda: sin transiciones a medias (filtros que se
+// abren, tarjetas que entran; las animaciones infinitas, como el pulso de
+// los huesos, no terminan) y con las gráficas de Highcharts, que animan su
+// tamaño por su cuenta, ya quietas.
+const settled = async (page: Page) => {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+        // Una cancelada (su elemento se desmontó) también terminó.
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+  await page.waitForFunction(
+    (chart) => {
+      const sizes = [...document.querySelectorAll(chart)]
+        .map((element) => element.getBoundingClientRect().height)
+        .join();
+      const store = window as unknown as { __chartSizes?: string };
+      const same = store.__chartSizes === sizes;
+      store.__chartSizes = sizes;
+      return same;
+    },
+    CHART,
+    { polling: 250 },
+  );
 };
 
 // Posiciones relativas al contenedor del esqueleto.
@@ -56,24 +87,31 @@ for (const width of [360, 1200]) {
       test(`${target.name}: el esqueleto coincide con la pantalla`, async ({ page }) => {
         const release = await holdRecord(page, target);
         await page.goto(target.path);
+        await target.prepare?.(page);
 
-        const loading = page.getByRole("status", { name: "Cargando…" });
+        const loading = page.getByRole("status", { name: target.loadingLabel ?? "Cargando…" });
         await expect(loading).toBeVisible();
         await expect(page.getByRole("progressbar")).toHaveCount(0);
         const skeleton = loading.locator(`[data-boneyard="${target.name}"]`);
+        await settled(page);
         const bones: Rect[] = await relativeRects(skeleton, "[data-boneyard-bone]");
         expect(bones.length).toBeGreaterThan(0);
-        const skeletonHeight = (await skeleton.boundingBox())!.height;
+        const { y: skeletonTop, height: skeletonHeight } = (await skeleton.boundingBox())!;
 
         release();
         await target.ready(page);
         await expect(loading).toHaveCount(0);
         await page.waitForLoadState("networkidle");
         await page.evaluate(() => document.fonts.ready);
+        await settled(page);
         const content = page.locator(`[data-boneyard="${target.name}"]`);
 
         // Al llegar los datos la página no salta.
-        const contentHeight = (await content.boundingBox())!.height;
+        const { y: contentTop, height: contentHeight } = (await content.boundingBox())!;
+        // Ni lo de arriba (encabezado, filtros) cambia de alto.
+        expect(Math.abs(contentTop - skeletonTop), "inicio del esqueleto").toBeLessThanOrEqual(
+          TOLERANCE,
+        );
         expect(Math.abs(contentHeight - skeletonHeight), "alto del esqueleto").toBeLessThanOrEqual(
           TOLERANCE,
         );
