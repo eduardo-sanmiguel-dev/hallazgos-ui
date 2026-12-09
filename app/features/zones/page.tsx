@@ -6,7 +6,7 @@ import { Button } from "@mui/material";
 import Add from "@mui/icons-material/Add";
 
 import { usePaginatedList, useRestoredPlantId, useTableSort } from "@hooks";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import { ZonesService } from "@services";
@@ -15,6 +15,7 @@ import FiltersZones, {
   DEFAULT_FILTERS_ZONES,
   type IFiltersZones,
 } from "./_components/FiltersZones";
+import listBones from "./zones-list.bones.json";
 
 const ZonesPage = () => {
   // Con la planta que restaura su filtro: la primera página sale una vez.
@@ -62,11 +63,9 @@ const ZonesPage = () => {
         <RefreshButton onClick={() => getData()} />
       </PageHeader>
       <FiltersZones sort={sort} filters={filters} setFilters={setFilters} count={count} />
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
+      <BoneSkeleton name="zones-list" bones={listBones} loading={isLoading}>
         <TableZones sorting={sort} rows={data} getData={getData} pagination={pagination} />
-      )}
+      </BoneSkeleton>
     </>
   );
 };

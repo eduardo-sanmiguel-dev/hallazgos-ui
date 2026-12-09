@@ -18,7 +18,6 @@ import { TableHead } from "@mui/material";
 import { TablePagination } from "@mui/material";
 import { Typography } from "@mui/material";
 import { Paper } from "@mui/material";
-import { Skeleton } from "@mui/material";
 import { Stack } from "@mui/material";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
@@ -39,42 +38,18 @@ import type { Theme } from "@mui/material/styles";
 import ErrorState from "@shared/components/ErrorState";
 import EmptyState from "@shared/components/EmptyState";
 import { TableBodyState } from "@shared/components/TableDefaultServer";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import { constants } from "@constants";
+import listBones from "../epp-list.bones.json";
+import historyBones from "../epp-history.bones.json";
 
 const HISTORY_COLUMNS = 7;
 
-/** Filas de esqueleto con la forma del historial mientras llega. */
-function HistorySkeleton() {
-  return Array.from({ length: 3 }, (_, row) => (
-    <StyledTableRow key={row}>
-      {Array.from({ length: HISTORY_COLUMNS }, (_, cell) => (
-        <StyledTableCell key={cell}>
-          {cell === 4 ? (
-            <Skeleton variant="rounded" width={75} height={50} />
-          ) : (
-            <Skeleton variant="text" />
-          )}
-        </StyledTableCell>
-      ))}
-    </StyledTableRow>
-  ));
-}
-
-/** Filas de esqueleto de la lista en su primera carga (6 columnas). */
-function ListRowsSkeleton() {
-  return (
-    <StyledTableRow>
-      <StyledTableCell colSpan={6}>
-        <Stack component="output" aria-label="Cargando…" spacing={1.25} sx={{ py: 1 }}>
-          {Array.from({ length: 8 }, (_, row) => (
-            <Skeleton key={row} variant="rounded" height={36} />
-          ))}
-        </Stack>
-      </StyledTableCell>
-    </StyledTableRow>
-  );
-}
+// Esqueletos a la medida de la lista y del historial de un colaborador
+// (BoneSkeleton, `pnpm bones`).
+const BONES_NAME = "epp-list";
+const HISTORY_BONES_NAME = "epp-history";
+const HISTORY_LABEL = "Cargando historial…";
 
 interface HistoryProps {
   epp: Epp;
@@ -256,82 +231,90 @@ function Row({ epp, manufacturingPlantId, currentUserId, onHistoryEmptied }: His
                 )}
               </Box>
 
-              {(history || isFirstLoad) && (
-                <Table
-                  size="small"
-                  aria-label={`Historial de entrega de ${epp.name}`}
-                  aria-busy={status === "loading"}
-                >
-                  <TableHead>
-                    <StyledTableRow>
-                      <StyledTableCell>Epp</StyledTableCell>
-                      <StyledTableCell>Fecha de entrega</StyledTableCell>
-                      <StyledTableCell>Fecha devolución</StyledTableCell>
-                      <StyledTableCell>Observaciones</StyledTableCell>
-                      <StyledTableCell>Firma</StyledTableCell>
-                      <StyledTableCell>Entregado por</StyledTableCell>
-                      <StyledTableCell align="center">Acciones</StyledTableCell>
-                    </StyledTableRow>
-                  </TableHead>
-                  <TableBody>
-                    {!history && <HistorySkeleton />}
-
-                    {history?.length === 0 && (
+              {isFirstLoad && (
+                <BoneSkeleton
+                  name={HISTORY_BONES_NAME}
+                  bones={historyBones}
+                  loading
+                  label={HISTORY_LABEL}
+                />
+              )}
+              {history && (
+                <BoneSkeleton name={HISTORY_BONES_NAME} bones={historyBones} loading={false}>
+                  <Table
+                    size="small"
+                    aria-label={`Historial de entrega de ${epp.name}`}
+                    aria-busy={status === "loading"}
+                  >
+                    <TableHead>
                       <StyledTableRow>
-                        <StyledTableCell
-                          colSpan={HISTORY_COLUMNS}
-                          sx={{ py: 2, textAlign: "center" }}
-                        >
-                          <Typography variant="body2" color="text.secondary">
-                            Sin entregas registradas en esta planta.
-                          </Typography>
-                        </StyledTableCell>
+                        <StyledTableCell>Epp</StyledTableCell>
+                        <StyledTableCell>Fecha de entrega</StyledTableCell>
+                        <StyledTableCell>Fecha devolución</StyledTableCell>
+                        <StyledTableCell>Observaciones</StyledTableCell>
+                        <StyledTableCell>Firma</StyledTableCell>
+                        <StyledTableCell>Entregado por</StyledTableCell>
+                        <StyledTableCell align="center">Acciones</StyledTableCell>
                       </StyledTableRow>
-                    )}
+                    </TableHead>
+                    <TableBody>
+                      {history.length === 0 && (
+                        <StyledTableRow>
+                          <StyledTableCell
+                            colSpan={HISTORY_COLUMNS}
+                            sx={{ py: 2, textAlign: "center" }}
+                          >
+                            <Typography variant="body2" color="text.secondary">
+                              Sin entregas registradas en esta planta.
+                            </Typography>
+                          </StyledTableCell>
+                        </StyledTableRow>
+                      )}
 
-                    {history?.map((item) => (
-                      <StyledTableRow key={item.id}>
-                        <StyledTableCell component="th" scope="row">
-                          {item.equipment.name}
-                        </StyledTableCell>
-                        <StyledTableCell>
-                          {stringYYYYMMDDToDDMMYYYY(item.deliveryDate)}
-                        </StyledTableCell>
-                        <StyledTableCell></StyledTableCell>
-                        <StyledTableCell>{item.observations}</StyledTableCell>
-                        <StyledTableCell>
-                          <Image
-                            src={item.signature}
-                            alt={signatureAlt(epp, item)}
-                            // Las firmas se guardan transparentes: con fondo
-                            // blanco se leen también en el tema oscuro.
-                            style={{
-                              border: "1px solid #ccc",
-                              background: "#fff",
-                              objectFit: "contain",
-                            }}
-                            width={75}
-                            height={50}
-                          />
-                        </StyledTableCell>
-                        <StyledTableCell>{item.createBy?.name}</StyledTableCell>
-                        <StyledTableCell align="center">
-                          {item.createBy?.id === currentUserId && (
-                            <IconButton
-                              aria-label="Eliminar registro del historial"
-                              data-dd-action-name="Eliminar entrega del historial"
-                              size="small"
-                              color="error"
-                              onClick={() => confirmRemoveHistory(item.id)}
-                            >
-                              <DeleteIcon fontSize="small" />
-                            </IconButton>
-                          )}
-                        </StyledTableCell>
-                      </StyledTableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                      {history.map((item) => (
+                        <StyledTableRow key={item.id}>
+                          <StyledTableCell component="th" scope="row">
+                            {item.equipment.name}
+                          </StyledTableCell>
+                          <StyledTableCell>
+                            {stringYYYYMMDDToDDMMYYYY(item.deliveryDate)}
+                          </StyledTableCell>
+                          <StyledTableCell></StyledTableCell>
+                          <StyledTableCell>{item.observations}</StyledTableCell>
+                          <StyledTableCell>
+                            <Image
+                              src={item.signature}
+                              alt={signatureAlt(epp, item)}
+                              // Las firmas se guardan transparentes: con fondo
+                              // blanco se leen también en el tema oscuro.
+                              style={{
+                                border: "1px solid #ccc",
+                                background: "#fff",
+                                objectFit: "contain",
+                              }}
+                              width={75}
+                              height={50}
+                            />
+                          </StyledTableCell>
+                          <StyledTableCell>{item.createBy?.name}</StyledTableCell>
+                          <StyledTableCell align="center">
+                            {item.createBy?.id === currentUserId && (
+                              <IconButton
+                                aria-label="Eliminar registro del historial"
+                                data-dd-action-name="Eliminar entrega del historial"
+                                size="small"
+                                color="error"
+                                onClick={() => confirmRemoveHistory(item.id)}
+                              >
+                                <DeleteIcon fontSize="small" />
+                              </IconButton>
+                            )}
+                          </StyledTableCell>
+                        </StyledTableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </BoneSkeleton>
               )}
             </Box>
           </Collapse>
@@ -413,23 +396,12 @@ function EppCard({ epp, manufacturingPlantId, currentUserId, onHistoryEmptied }:
       <Collapse in={open} timeout="auto" unmountOnExit>
         <Box sx={{ mt: 1.5 }} aria-busy={status === "loading"}>
           {isFirstLoad && (
-            // Renglones con la forma de una entrega (firma y datos).
-            <Stack component="output" aria-label="Cargando historial…" spacing={1}>
-              {Array.from({ length: 3 }, (_, row) => (
-                <Stack
-                  key={row}
-                  direction="row"
-                  spacing={1.5}
-                  sx={{ alignItems: "center", borderTop: 1, borderColor: "divider", pt: 1 }}
-                >
-                  <Skeleton variant="rounded" width={96} height={64} sx={{ flexShrink: 0 }} />
-                  <Box sx={{ flex: 1 }}>
-                    <Skeleton variant="text" width="60%" />
-                    <Skeleton variant="text" width="80%" />
-                  </Box>
-                </Stack>
-              ))}
-            </Stack>
+            <BoneSkeleton
+              name={HISTORY_BONES_NAME}
+              bones={historyBones}
+              loading
+              label={HISTORY_LABEL}
+            />
           )}
           {status === "error" && (
             <ErrorState
@@ -445,62 +417,66 @@ function EppCard({ epp, manufacturingPlantId, currentUserId, onHistoryEmptied }:
               Sin entregas registradas en esta planta.
             </Typography>
           )}
-          <Stack
-            component="ul"
-            spacing={1}
-            aria-label={`Historial de entrega de ${epp.name}`}
-            sx={{ listStyle: "none", m: 0, p: 0 }}
-          >
-            {history?.map((item) => (
-              <Box
-                component="li"
-                key={item.id}
-                sx={{
-                  display: "flex",
-                  gap: 1.5,
-                  alignItems: "center",
-                  borderTop: 1,
-                  borderColor: "divider",
-                  pt: 1,
-                }}
+          {history && (
+            <BoneSkeleton name={HISTORY_BONES_NAME} bones={historyBones} loading={false}>
+              <Stack
+                component="ul"
+                spacing={1}
+                aria-label={`Historial de entrega de ${epp.name}`}
+                sx={{ listStyle: "none", m: 0, p: 0 }}
               >
-                <Image
-                  src={item.signature}
-                  alt={signatureAlt(epp, item)}
-                  width={96}
-                  height={64}
-                  style={{
-                    border: "1px solid #ccc",
-                    background: "#fff",
-                    objectFit: "contain",
-                    flexShrink: 0,
-                  }}
-                />
-                <Box sx={{ minWidth: 0, flex: 1 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                    {item.equipment.name}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {stringYYYYMMDDToDDMMYYYY(item.deliveryDate)}
-                    {item.createBy?.name ? ` · ${item.createBy.name}` : ""}
-                  </Typography>
-                  {item.observations && (
-                    <Typography variant="body2">{item.observations}</Typography>
-                  )}
-                </Box>
-                {item.createBy?.id === currentUserId && (
-                  <IconButton
-                    aria-label="Eliminar registro del historial"
-                    data-dd-action-name="Eliminar entrega del historial"
-                    color="error"
-                    onClick={() => confirmRemoveHistory(item.id)}
+                {history.map((item) => (
+                  <Box
+                    component="li"
+                    key={item.id}
+                    sx={{
+                      display: "flex",
+                      gap: 1.5,
+                      alignItems: "center",
+                      borderTop: 1,
+                      borderColor: "divider",
+                      pt: 1,
+                    }}
                   >
-                    <DeleteIcon />
-                  </IconButton>
-                )}
-              </Box>
-            ))}
-          </Stack>
+                    <Image
+                      src={item.signature}
+                      alt={signatureAlt(epp, item)}
+                      width={96}
+                      height={64}
+                      style={{
+                        border: "1px solid #ccc",
+                        background: "#fff",
+                        objectFit: "contain",
+                        flexShrink: 0,
+                      }}
+                    />
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                        {item.equipment.name}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {stringYYYYMMDDToDDMMYYYY(item.deliveryDate)}
+                        {item.createBy?.name ? ` · ${item.createBy.name}` : ""}
+                      </Typography>
+                      {item.observations && (
+                        <Typography variant="body2">{item.observations}</Typography>
+                      )}
+                    </Box>
+                    {item.createBy?.id === currentUserId && (
+                      <IconButton
+                        aria-label="Eliminar registro del historial"
+                        data-dd-action-name="Eliminar entrega del historial"
+                        color="error"
+                        onClick={() => confirmRemoveHistory(item.id)}
+                      >
+                        <DeleteIcon />
+                      </IconButton>
+                    )}
+                  </Box>
+                ))}
+              </Stack>
+            </BoneSkeleton>
+          )}
         </Box>
       </Collapse>
       {confirmDialog}
@@ -583,88 +559,89 @@ export default function TableEpps({
     />
   );
 
-  // Primera carga (sin filas todavía): esqueleto. Al cambiar de página o de
-  // filtro se conservan las filas con la barra arriba.
-  const isFirstLoad = isLoading && !rows.length;
+  // Primera carga (sin filas todavía): esqueleto a la medida. Al cambiar de
+  // página o de filtro se conservan las filas con la barra arriba.
+  if (isLoading && !rows.length) {
+    return <BoneSkeleton name={BONES_NAME} bones={listBones} loading />;
+  }
 
   return (
-    <Paper aria-busy={isLoading}>
-      <Box sx={{ height: 4 }}>
-        {isLoading && !isFirstLoad && <LinearProgress aria-label="Cargando entregas" />}
-      </Box>
-      {isPhone ? (
-        <Box sx={{ p: 1.5 }}>
-          {isFirstLoad ? (
-            <TableSkeleton rows={4} />
-          ) : !rows.length ? (
-            bodyState
-          ) : (
-            <Stack
-              component="ul"
-              aria-label="Entregas de EPP por colaborador"
-              spacing={1.5}
-              sx={{ listStyle: "none", m: 0, p: 0 }}
-            >
-              {rows.map((epp) => (
-                <EppCard
-                  key={`${manufacturingPlantId}-${epp.id}`}
-                  epp={epp}
-                  manufacturingPlantId={manufacturingPlantId}
-                  currentUserId={currentUserId}
-                  onHistoryEmptied={onHistoryDeleted}
-                />
-              ))}
-            </Stack>
-          )}
+    <BoneSkeleton name={BONES_NAME} bones={listBones} loading={false}>
+      <Paper aria-busy={isLoading}>
+        <Box sx={{ height: 4 }}>
+          {isLoading && <LinearProgress aria-label="Cargando entregas" />}
         </Box>
-      ) : (
-        <TableContainer>
-          <Table aria-label="Entregas de EPP por colaborador" size="small">
-            <TableHead>
-              <StyledTableRow>
-                <StyledTableCell />
-                {EPP_SORT_OPTIONS.map(({ key, label }) => (
-                  <SortHeaderCell key={key} label={label} sortKey={key} sorting={sorting} />
+        {isPhone ? (
+          <Box sx={{ p: 1.5 }}>
+            {!rows.length ? (
+              bodyState
+            ) : (
+              <Stack
+                component="ul"
+                aria-label="Entregas de EPP por colaborador"
+                spacing={1.5}
+                sx={{ listStyle: "none", m: 0, p: 0 }}
+              >
+                {rows.map((epp) => (
+                  <EppCard
+                    key={`${manufacturingPlantId}-${epp.id}`}
+                    epp={epp}
+                    manufacturingPlantId={manufacturingPlantId}
+                    currentUserId={currentUserId}
+                    onHistoryEmptied={onHistoryDeleted}
+                  />
                 ))}
-                <StyledTableCell align="center">Descargar archivo</StyledTableCell>
-              </StyledTableRow>
-            </TableHead>
-            <TableBody>
-              {isFirstLoad && <ListRowsSkeleton />}
-              {!rows.length && !isLoading && (
+              </Stack>
+            )}
+          </Box>
+        ) : (
+          <TableContainer>
+            <Table aria-label="Entregas de EPP por colaborador" size="small">
+              <TableHead>
                 <StyledTableRow>
-                  <StyledTableCell colSpan={6}>{bodyState}</StyledTableCell>
+                  <StyledTableCell />
+                  {EPP_SORT_OPTIONS.map(({ key, label }) => (
+                    <SortHeaderCell key={key} label={label} sortKey={key} sorting={sorting} />
+                  ))}
+                  <StyledTableCell align="center">Descargar archivo</StyledTableCell>
                 </StyledTableRow>
-              )}
+              </TableHead>
+              <TableBody>
+                {!rows.length && !isLoading && (
+                  <StyledTableRow>
+                    <StyledTableCell colSpan={6}>{bodyState}</StyledTableCell>
+                  </StyledTableRow>
+                )}
 
-              {rows.map((epp) => (
-                <Row
-                  // Con la planta en la llave, cambiar de planta descarta el
-                  // historial cargado (un colaborador puede estar en varias).
-                  key={`${manufacturingPlantId}-${epp.id}`}
-                  epp={epp}
-                  manufacturingPlantId={manufacturingPlantId}
-                  currentUserId={currentUserId}
-                  onHistoryEmptied={onHistoryDeleted}
-                />
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      )}
-      <TablePagination
-        component="div"
-        count={count}
-        page={page}
-        onPageChange={(_, newPage) => onPageChange(newPage)}
-        rowsPerPage={rowsPerPage}
-        onRowsPerPageChange={(event) => onRowsPerPageChange(parseInt(event.target.value, 10))}
-        rowsPerPageOptions={constants.pagination.rowsPerPageOptions}
-        labelRowsPerPage="Filas por página"
-        labelDisplayedRows={({ from, to, count }) => `${from}–${to} de ${count}`}
-        showFirstButton
-        showLastButton
-      />
-    </Paper>
+                {rows.map((epp) => (
+                  <Row
+                    // Con la planta en la llave, cambiar de planta descarta el
+                    // historial cargado (un colaborador puede estar en varias).
+                    key={`${manufacturingPlantId}-${epp.id}`}
+                    epp={epp}
+                    manufacturingPlantId={manufacturingPlantId}
+                    currentUserId={currentUserId}
+                    onHistoryEmptied={onHistoryDeleted}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        )}
+        <TablePagination
+          component="div"
+          count={count}
+          page={page}
+          onPageChange={(_, newPage) => onPageChange(newPage)}
+          rowsPerPage={rowsPerPage}
+          onRowsPerPageChange={(event) => onRowsPerPageChange(parseInt(event.target.value, 10))}
+          rowsPerPageOptions={constants.pagination.rowsPerPageOptions}
+          labelRowsPerPage="Filas por página"
+          labelDisplayedRows={({ from, to, count }) => `${from}–${to} de ${count}`}
+          showFirstButton
+          showLastButton
+        />
+      </Paper>
+    </BoneSkeleton>
   );
 }

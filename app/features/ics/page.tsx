@@ -6,12 +6,13 @@ import Add from "@mui/icons-material/Add";
 import { Button } from "@mui/material";
 
 import { usePaginatedList, useRestoredPlantId, useTableSort } from "@hooks";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import FiltersIcs, { DEFAULT_FILTERS_ICS, type IFiltersIcs } from "./_components/FiltersIcs";
 import TableIcs, { ICS_DEFAULT_SORT, ICS_SORT_OPTIONS } from "./_components/TableIcs";
 import { IcsService } from "@services";
+import listBones from "./ics-list.bones.json";
 
 const IcsPage = () => {
   // Con la planta que restaura su filtro: la primera página sale una vez.
@@ -52,11 +53,9 @@ const IcsPage = () => {
         <RefreshButton onClick={() => getData()} />
       </PageHeader>
       <FiltersIcs filters={filters} setFilters={setFilters} count={count} sort={sort} />
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
+      <BoneSkeleton name="ics-list" bones={listBones} loading={isLoading}>
         <TableIcs sorting={sort} rows={data} getData={getData} pagination={pagination} />
-      )}
+      </BoneSkeleton>
     </>
   );
 };

@@ -15,7 +15,7 @@ import {
   useRestoredPlantId,
   useTableSort,
 } from "@hooks";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import SelectDefault from "@components/SelectDefault";
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
 import { GembaWalksService } from "@services";
@@ -35,6 +35,7 @@ import TableGembaWalks, {
   GEMBA_WALK_SORT_OPTIONS,
 } from "./_components/TableGembaWalks";
 import DateFieldDMY from "./calendar/_components/DateFieldDMY";
+import listBones from "./gemba-walk-list.bones.json";
 
 const TITLE = "Gemba Walk - Recorridos";
 
@@ -283,11 +284,9 @@ const GembaWalksList = () => {
             />
           </Grid>
         </FilterBar>
-        {isLoading ? (
-          <TableSkeleton />
-        ) : (
+        <BoneSkeleton name="gemba-walk-list" bones={listBones} loading={isLoading}>
           <TableGembaWalks sorting={sort} rows={data} pagination={pagination} />
-        )}
+        </BoneSkeleton>
       </Box>
     </>
   );

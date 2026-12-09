@@ -6,7 +6,7 @@ import { Button } from "@mui/material";
 import Add from "@mui/icons-material/Add";
 
 import { usePaginatedList, useTableSort } from "@hooks";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import { ManufacturingPlantsService } from "@services";
@@ -18,6 +18,7 @@ import FiltersManufacturingPlants, {
   DEFAULT_FILTERS_MANUFACTURING_PLANTS,
   type IFiltersManufacturingPlants,
 } from "./_components/FiltersManufacturingPlants";
+import listBones from "./manufacturing-plants-list.bones.json";
 
 const ManufacturingPlantsPage = () => {
   const [filters, setFilters] = useState<IFiltersManufacturingPlants>(
@@ -71,16 +72,14 @@ const ManufacturingPlantsPage = () => {
         setFilters={setFilters}
         count={count}
       />
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
+      <BoneSkeleton name="manufacturing-plants-list" bones={listBones} loading={isLoading}>
         <TableManufacturingPlants
           sorting={sort}
           rows={data}
           getData={getData}
           pagination={pagination}
         />
-      )}
+      </BoneSkeleton>
     </>
   );
 };

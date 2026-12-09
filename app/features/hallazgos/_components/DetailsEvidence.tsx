@@ -4,6 +4,7 @@ import Image from "@shared/components/AppImage";
 
 import { Box } from "@mui/material";
 import { ButtonBase } from "@mui/material";
+import { CircularProgress } from "@mui/material";
 import { Stack } from "@mui/material";
 import { Typography } from "@mui/material";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
@@ -12,6 +13,7 @@ import AutorenewIcon from "@mui/icons-material/Autorenew";
 import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
 import ZoomInIcon from "@mui/icons-material/ZoomIn";
 import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
+import BrokenImageOutlinedIcon from "@mui/icons-material/BrokenImageOutlined";
 
 import { baseUrlImage, stringToDateWithTime, updatedDateLabel } from "@shared/utils";
 import {
@@ -30,6 +32,7 @@ import DetailSection, { DetailField, DetailFieldList } from "@shared/components/
 import EvidenceDeadline from "./EvidenceDeadline";
 import EvidenceComments from "./EvidenceComments";
 import EvidencePhotoViewer, { EvidencePhoto } from "./EvidencePhotoViewer";
+import { usePhotoStatus } from "@routes/hallazgos/_lib/photoStatus";
 import {
   evidencePhotoAlt,
   evidencePhotoTitle,
@@ -43,6 +46,8 @@ interface Props {
 
 /** Miniatura de una foto; al tocarla se abre el visor. */
 function PhotoThumb({ photo, onOpen }: { photo: EvidencePhoto; onOpen: () => void }) {
+  // Con mala señal la foto tarda: se avisa mientras llega o si falló.
+  const { status, onLoad, onError } = usePhotoStatus(photo.src);
   return (
     <ButtonBase
       onClick={onOpen}
@@ -64,22 +69,59 @@ function PhotoThumb({ photo, onOpen }: { photo: EvidencePhoto; onOpen: () => voi
       }}
     >
       <Image
+        // Una imagen por foto: si el detalle cambia de hallazgo, la anterior
+        // no se queda a la vista mientras llega la nueva.
+        key={photo.src}
         unoptimized
         src={photo.src}
         alt={photo.alt}
         fill
         sizes="(max-width: 600px) 100vw, 320px"
         // Completa (sin recortar): es evidencia.
-        style={{ objectFit: "contain" }}
+        style={{
+          objectFit: "contain",
+          visibility: status === "error" ? "hidden" : undefined,
+        }}
+        onLoad={onLoad}
+        onError={onError}
       />
+      <Box
+        component="output"
+        aria-live="polite"
+        sx={{
+          position: "absolute",
+          inset: 0,
+          display: status === "loaded" ? "none" : "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 1,
+          px: 2,
+          color: "text.secondary",
+          textAlign: "center",
+        }}
+      >
+        {status === "loading" && (
+          <>
+            <CircularProgress size={24} color="inherit" aria-hidden />
+            <Typography variant="caption">Cargando foto…</Typography>
+          </>
+        )}
+        {status === "error" && (
+          <>
+            <BrokenImageOutlinedIcon aria-hidden />
+            <Typography variant="caption">No se pudo cargar la foto.</Typography>
+          </>
+        )}
+      </Box>
       <Box
         className="zoom-hint"
         aria-hidden
         sx={{
+          display: status === "loaded" ? "flex" : "none",
           position: "absolute",
           right: 8,
           bottom: 8,
-          display: "flex",
           alignItems: "center",
           gap: 0.5,
           px: 1,

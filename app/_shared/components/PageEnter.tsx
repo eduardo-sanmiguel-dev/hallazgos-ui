@@ -10,7 +10,10 @@ import {
   playEnter,
 } from "@shared/utils/pageEnter";
 
-const CARD_SELECTOR = ".MuiPaper-root";
+// Tarjetas: los Paper de MUI y el esqueleto a la medida mientras carga
+// (BoneSkeleton), que ocupa el lugar de lo que va a llegar. Ya cargado, sus
+// tarjetas entran cada una.
+const CARD_SELECTOR = ".MuiPaper-root, output > [data-boneyard]";
 // Margen tras cambiar de ruta en que las tarjetas que se montan tarde
 // también entran animadas.
 const WAIT_FOR_CARDS_MS = 800;

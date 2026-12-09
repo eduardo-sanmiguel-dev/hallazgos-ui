@@ -19,6 +19,10 @@ export const BONE_TOUCH_BELOW = 900;
 // de fecha de MUI X, que tienen su propia base.
 export const BONE_FIELDS = ".MuiInputBase-root, .MuiPickersInputBase-root";
 
+// También un solo hueso: chips y lo que hace de botón sin ser <button>
+// (acciones de fila, títulos de columna que ordenan).
+export const BONE_PIECES = '.MuiChip-root, [role="button"]:not(button)';
+
 export const boneViewport = (width: number) => ({
   viewport: { width, height: 900 },
   hasTouch: width < BONE_TOUCH_BELOW,
@@ -133,6 +137,9 @@ export interface BoneResponseContext {
 interface BoneRoute {
   // Ruta del API sin /api/v1 (sin parámetros).
   apiPath: string;
+  // Solo estas peticiones (p. ej. la lista, no los selectores que leen la
+  // misma ruta); las demás van al API.
+  when?: (url: URL) => boolean;
   response: (context: BoneResponseContext) => unknown;
 }
 
@@ -150,6 +157,9 @@ export interface BoneTarget extends BoneRoute {
   prepare?: (page: Page) => Promise<unknown>;
   // Nombre del estado de carga (BoneSkeleton `label`); "Cargando…" si no.
   loadingLabel?: string;
+  // Lo medido va dentro de algo que se desplaza de lado (p. ej. una fila
+  // expandida de tabla) y puede ser más ancho que la ventana.
+  scrollsSideways?: boolean;
   // La pantalla terminó de cargar (datos y catálogos).
   ready: (page: Page) => Promise<unknown>;
 }
@@ -162,10 +172,12 @@ const sessionPlant = (page: Page) =>
         [])[0] as Plant | undefined,
   );
 
-const routeFixed = (page: Page, { apiPath, response }: BoneRoute, held?: Promise<void>) =>
+const routeFixed = (page: Page, { apiPath, when, response }: BoneRoute, held?: Promise<void>) =>
   page.route(
     (url) =>
-      url.pathname.includes("/api/v1/") && url.pathname.replace(/^.*\/api\/v1/, "") === apiPath,
+      url.pathname.includes("/api/v1/") &&
+      url.pathname.replace(/^.*\/api\/v1/, "") === apiPath &&
+      (!when || when(url)),
     async (route) => {
       if (route.request().method() !== "GET") return route.fallback();
       const plant = await sessionPlant(page);
@@ -300,6 +312,294 @@ const EDIT_FORMS: BoneTarget[] = [
     name: "Almacén de producto terminado",
     manufacturingPlant: plant,
     area: null,
+  })),
+];
+
+// Lista con filtros (`/<feature>`, BoneSkeleton sobre la tabla): la
+// primera página, completa y de un total de varias. Cada fila con los
+// campos de auditoría que muestran las tablas; `row` pone los propios.
+const LIST_COUNT = 137;
+const LIST_ROWS = 10;
+const AUDIT_USERS = [
+  { id: 1, name: "Usuario pruebas e2e", email: "e2e@example.com" },
+  { id: 2, name: "María Fernanda López", email: "maria.lopez@example.com" },
+];
+const auditFields = (index: number) => ({
+  isActive: true,
+  createdBy: AUDIT_USERS[index % 2],
+  updatedBy: AUDIT_USERS[(index + 1) % 2],
+  createdAt: `2026-10-${String(10 + index).padStart(2, "0")}T15:${String(10 + index * 3).padStart(2, "0")}:00.000Z`,
+  updatedAt: `2026-11-${String(10 + index).padStart(2, "0")}T17:${String(5 + index * 4).padStart(2, "0")}:00.000Z`,
+});
+
+const listPage = (
+  feature: string,
+  apiPath: string,
+  row: (index: number, context: BoneResponseContext) => Record<string, unknown>,
+): BoneTarget => {
+  const name = `${feature.replace(/\//g, "-")}-list`;
+  return {
+    name,
+    path: `/${feature}`,
+    file: `app/features/${feature}/${name}.bones.json`,
+    apiPath,
+    when: (url) => url.searchParams.has("page"),
+    response: (context) => ({
+      data: Array.from({ length: LIST_ROWS }, (_, index) => ({
+        id: 9700 + index,
+        ...auditFields(index),
+        ...row(index, context),
+      })),
+      count: LIST_COUNT,
+    }),
+    ready: (page) =>
+      page
+        .locator(`[data-boneyard="${name}"] :is(tbody tr, li)`)
+        .nth(LIST_ROWS - 1)
+        .waitFor(),
+  };
+};
+
+// Textos de largo variado (de una palabra a dos renglones), como en planta.
+const pick = <T>(list: readonly T[], index: number) => list[index % list.length];
+const ZONE_NAMES = [
+  "Almacén de producto terminado",
+  "Línea 2",
+  "Comedor",
+  "Taller de mantenimiento",
+  "Andén de embarques",
+  "Laboratorio de calidad",
+  "Oficinas administrativas",
+  "Patio de maniobras",
+  "Cuarto de compresores",
+  "Pintura",
+];
+const AREA_NAMES = ["Producción", "Almacén", "Mantenimiento", "Calidad", "Embarques"];
+const PEOPLE = [
+  "Juan Carlos Pérez Gómez",
+  "Ana López",
+  "María Fernanda Ruiz Hernández",
+  "Luis Martínez",
+  "Sofía Ramírez Castillo",
+];
+const EVALUATIONS = [
+  ["EPP", "El personal usa lentes y guantes de seguridad"],
+  ["Orden y limpieza", "Pasillos libres de obstáculos y bien señalizados"],
+  ["Extintores", "Extintores visibles, accesibles y con carga vigente"],
+  ["1'S - Clasificación", "Solo lo necesario en el área de trabajo"],
+  ["Producto no conforme", "Producto no conforme separado e identificado"],
+] as const;
+const day = (month: number, index: number, hour = 15) =>
+  `2026-${String(month).padStart(2, "0")}-${String(3 + index * 2).padStart(2, "0")}T${hour}:${String(5 + index * 5).padStart(2, "0")}:00.000Z`;
+const gembaZone = (index: number, plant: Plant) => ({
+  id: 9171 + index,
+  nameZone: pick(AREA_NAMES, index),
+  nameLocation: pick(ZONE_NAMES, index + 3),
+  manufacturingPlant: plant,
+});
+
+// Se pide al elegir la planta (con varias) y "Ver todas las entregas".
+const EPP_LIST: BoneTarget = {
+  ...listPage("epp", "/epps", (index) => ({
+    code: 10452 + index * 37,
+    name: pick(PEOPLE, index),
+    position: {
+      id: 1,
+      name: pick(["Operador", "Supervisor de turno", "Técnico de mantenimiento"], index),
+    },
+    area: { id: 1, name: pick(AREA_NAMES, index) },
+  })),
+  prepare: async (page) => {
+    const { pickOption, sessionPlants } = await import("./ui");
+    const plants = await sessionPlants(page);
+    if (plants.length > 1) await pickOption(page, "Planta", plants[0].name);
+    await page.getByRole("button", { name: "Ver todas las entregas" }).click();
+  },
+};
+
+const LISTS: BoneTarget[] = [
+  listPage("areas", "/areas", (index, { plant }) => ({
+    name: pick(AREA_NAMES, index) + (index > 4 ? " norte" : ""),
+    manufacturingPlant: plant,
+  })),
+  listPage("ciael", "/ciaels", (index, { plant }) => ({
+    manufacturingPlant: plant,
+    typeOfEvent: { id: 1, name: pick(["Incidente", "Accidente", "Enfermedad laboral"], index) },
+    employee: { id: 9800 + index, name: pick(PEOPLE, index) },
+    eventDate: day(11, index),
+    cieDiagnosis: {
+      id: 1,
+      name: pick(["Contusión de mano", "Esguince de tobillo", "Herida en dedo de la mano"], index),
+    },
+    zone: {
+      id: 9500 + index,
+      name: pick(ZONE_NAMES, index),
+      area: { id: 1, name: pick(AREA_NAMES, index) },
+    },
+  })),
+  listPage("emergency-teams", "/emergency-teams", (index, { plant }) => ({
+    manufacturingPlant: plant,
+    location: pick(
+      ["Almacén de materia prima, pasillo 3", "Comedor", "Línea 2, columna B4"],
+      index,
+    ),
+    extinguisherNumber: 12 + index,
+    typeOfExtinguisher: pick(["PQS", "CO2", "Agua"], index),
+    capacity: pick([6, 4.5, 9], index),
+  })),
+  listPage("employees", "/employees", (index, { plant }) => ({
+    code: 10452 + index * 37,
+    name: pick(PEOPLE, index),
+    dateOfAdmission: `20${String(12 + index).padStart(2, "0")}-03-01`,
+    birthdate: `19${80 + index}-05-14`,
+    area: { id: 1, name: pick(AREA_NAMES, index) },
+    position: {
+      id: 1,
+      name: pick(["Operador", "Supervisor de turno", "Técnico de mantenimiento"], index),
+    },
+    gender: { id: 1, name: pick(["Femenino", "Masculino"], index) },
+    manufacturingPlants: [plant],
+  })),
+  listPage("equipments", "/equipments", (index, { plant }) => ({
+    name: pick(
+      [
+        "Lentes de seguridad claros",
+        "Guantes de nitrilo",
+        "Botas dieléctricas con casquillo",
+        "Casco",
+      ],
+      index,
+    ),
+    manufacturingPlant: plant,
+    deliveryFrequency: pick([90, 30, 180, 365], index),
+    costHistory: [{ id: 1, price: pick([85.5, 42, 1250, 310], index) }],
+  })),
+  EPP_LIST,
+  listPage("extinguisher-inspection", "/extinguisher-inspections", (index, { plant }) => ({
+    manufacturingPlant: plant,
+    inspectionDate: day(11, index),
+    responsible: { id: 1, name: pick(PEOPLE, index) },
+    evaluationsCount: 12 + index,
+  })),
+  listPage("gemba-walk/calendar", "/gemba-walk/calendar", (index, { plant }) => ({
+    gembaWalkZone: gembaZone(index, plant),
+    scheduledAt: day(12, index),
+    isAdditional: index % 4 === 1,
+  })),
+  listPage("gemba-walk/evaluations", "/gemba-walk/evaluations", (index, { plant }) => ({
+    manufacturingPlant: plant,
+    category: pick(["SHE", "CALIDAD"], index),
+    area: pick(EVALUATIONS, index)[0],
+    description: pick(EVALUATIONS, index)[1],
+  })),
+  listPage("gemba-walk/observers", "/gemba-walk/observers", (index, { plant }) => ({
+    manufacturingPlant: plant,
+    gembaWalkZone: gembaZone(index, plant),
+    user: { id: 1, name: pick(PEOPLE, index), email: `observador${index + 1}@example.com` },
+  })),
+  listPage("gemba-walk", "/gemba-walk/walks", (index, { plant }) => ({
+    gembaWalkCalendar: {
+      id: 9371 + index,
+      scheduledAt: day(11, index),
+      isAdditional: index % 4 === 1,
+      isActive: true,
+      gembaWalkZone: gembaZone(index, plant),
+    },
+    startedAt: day(11, index, 16),
+    performedAt: day(11, index, 16),
+    durationSeconds: (18 + index * 3) * 60,
+    results: Array.from({ length: 8 }, (_, result) => ({
+      id: result,
+      isCompliant: result > index % 3,
+    })),
+  })),
+  listPage("gemba-walk/zones", "/gemba-walk/zones", (index, { plant }) => ({
+    manufacturingPlant: plant,
+    nameZone: pick(AREA_NAMES, index),
+    nameLocation: pick(ZONE_NAMES, index + 3),
+  })),
+  listPage("hallazgos", "/evidences", (index, { plant }) => {
+    const status = pick(["Abierto", "En progreso", "Cerrado", "Abierto", "Cancelado"], index);
+    return {
+      status,
+      priorityDays: pick([3, 7, 15], index),
+      startProcessDate: status === "Abierto" ? null : day(11, index, 18),
+      solutionDate: status === "Cerrado" ? day(11, index, 20) : null,
+      imgEvidence: "",
+      imgProcess: "",
+      imgSolution: "",
+      manufacturingPlant: plant,
+      user: { name: pick(PEOPLE, index) },
+      mainType: { name: pick(["Condición insegura", "Acto inseguro", "Medio ambiente"], index) },
+      secondaryType: {
+        name: pick(["Piso resbaloso", "Cables expuestos", "Falta de guarda en máquina"], index),
+      },
+      supervisors: [{ id: 1, name: pick(PEOPLE, index + 1) }],
+      responsibles: [{ id: 2, name: pick(PEOPLE, index + 2) }],
+      comments: [],
+      zone: { name: pick(ZONE_NAMES, index), area: { name: pick(AREA_NAMES, index) } },
+      process:
+        index % 3 === 2 ? null : { name: pick(["Ensamble final", "Pintura", "Empaque"], index) },
+    };
+  }),
+  listPage("hds", "/safety-data-files", (index) => ({
+    name: pick(
+      [
+        "Thinner estándar.pdf",
+        "Aceite hidráulico ISO VG 68.pdf",
+        "Gas LP.pdf",
+        "Pintura epóxica gris claro, componente A.pdf",
+      ],
+      index,
+    ),
+  })),
+  listPage("ics", "/ics", (index, { plant }) => ({
+    manufacturingPlant: plant,
+    ruleOfLife: {
+      id: 1,
+      name: pick(["Trabajo en alturas", "Bloqueo y etiquetado", "Uso de EPP"], index),
+    },
+    standardOfBehavior: {
+      id: 1,
+      name: pick(["Usa arnés y línea de vida", "Bloquea antes de intervenir", "Usa lentes"], index),
+    },
+    areaOfBehavior: { id: 1, name: pick(AREA_NAMES, index) },
+    totalPeople: 20 + index,
+    totalCorrectPeople: 17 + (index % 3),
+    totalIncorrectPeople: 3 + index - (index % 3),
+    icsPercentage: 85 - index,
+  })),
+  listPage("main-types", "/main-types", (index) => ({
+    name: pick(["Condición insegura", "Acto inseguro", "Medio ambiente", "Calidad"], index),
+  })),
+  listPage("manufacturing-plants", "/manufacturing-plants", (index) => ({
+    name: pick(["Planta Querétaro", "Tepotzotlán", "Planta Bogotá", "Monterrey"], index),
+    link: "https://maps.google.com/?q=20.5888,-100.3899",
+    lat: 20.5888,
+    lng: -100.3899,
+  })),
+  listPage("processes", "/processes", (index, { plant }) => ({
+    name: pick(["Ensamble final", "Pintura", "Inyección de plástico", "Empaque"], index),
+    manufacturingPlant: plant,
+  })),
+  listPage("secondary-types", "/secondary-types", (index) => ({
+    name: pick(
+      ["Piso resbaloso", "Cables expuestos", "Falta de guarda en máquina", "Ruido"],
+      index,
+    ),
+    mainType: { id: 1, name: pick(["Condición insegura", "Acto inseguro"], index) },
+    typeResponsible: pick(["Mantenimiento", "Seguridad", "Producción"], index),
+  })),
+  listPage("users", "/users", (index, { plant }) => ({
+    name: pick(PEOPLE, index),
+    email: `usuario${index + 1}@example.com`,
+    role: pick(["Administrador", "Supervisor", "Usuario"], index),
+    manufacturingPlants: [plant],
+  })),
+  listPage("zones", "/zones", (index, { plant }) => ({
+    name: ZONE_NAMES[index],
+    manufacturingPlant: plant,
+    area: index % 4 === 3 ? null : { id: 9500 + index, name: AREA_NAMES[index % 5] },
   })),
 ];
 
@@ -464,6 +764,122 @@ const chartsDrawn = (page: Page, name: string) =>
     return charts.length > 0 && [...charts].every((chart) => chart.querySelector("svg"));
   }, name);
 
+// Detalles que se piden al abrirlos (diálogo o fila desplegable): la
+// pantalla con sus datos fijos y lo que hace el usuario para abrirlos.
+
+// Firma de una entrega (data URL, como las guarda la API): 1 px transparente.
+const SIGNATURE =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+const EPP_HISTORY_ROWS = 4;
+
+// Fuera de rango del periodo y el detalle del primer colaborador del ranking.
+const OUT_OF_RANGE_EMPLOYEE = { id: 9801, name: PEOPLE[0] };
+const biEppOutOfRange = () => ({
+  periodo: { desde: "2026-11-01", hasta: "2026-11-30" },
+  byEquipment: EPP_EQUIPMENTS.slice(0, 4).map((equipmentName, index) => ({
+    equipmentId: 9600 + index,
+    equipmentName,
+    deliveries: 30 - index * 5,
+    outOfRange: 9 - index * 2,
+    employees: 6 - index,
+    averageDaysEarly: 12 + index * 6,
+  })),
+  byEmployeeEquipment: PEOPLE.flatMap((name, person) =>
+    EPP_EQUIPMENTS.slice(0, 2).map((equipmentName, index) => ({
+      employeeId: OUT_OF_RANGE_EMPLOYEE.id + person,
+      name,
+      code: String(10452 + person * 37),
+      area: pick(AREA_NAMES, person),
+      position: "Operador",
+      equipmentId: 9600 + index,
+      equipmentName,
+      deliveries: 4,
+      outOfRange: Math.max(1, 3 - index - (person % 2)),
+      averageDaysEarly: 10 + person * 4,
+      lastDelivery: "2026-11-20",
+    })),
+  ),
+});
+const biEppEmployee = () => ({
+  periodo: { desde: "2026-11-01", hasta: "2026-11-30" },
+  employee: {
+    ...OUT_OF_RANGE_EMPLOYEE,
+    code: "10452",
+    area: AREA_NAMES[0],
+    position: "Operador",
+  },
+  deliveries: Array.from({ length: 6 }, (_, index) => ({
+    id: 9950 + index,
+    date: `2026-11-${String(26 - index * 4).padStart(2, "0")}`,
+    equipmentName: pick(EPP_EQUIPMENTS.slice(0, 3), index),
+    quantity: 1 + (index % 2),
+    frequencyDays: pick([30, 90, 15], index),
+    previousDelivery: index === 5 ? null : `2026-10-${String(20 - index * 3).padStart(2, "0")}`,
+    outOfRange: index % 3 !== 2,
+    daysEarly: index % 3 !== 2 ? 8 + index * 5 : null,
+    registeredBy: pick(PEOPLE, index + 1),
+  })),
+});
+
+const DETAILS: BoneTarget[] = [
+  {
+    // Historial de entregas del primer colaborador (fila o tarjeta desplegada).
+    name: "epp-history",
+    path: "/epp",
+    // El historial va en una fila de la tabla de EPP: en tableta se desplaza.
+    scrollsSideways: true,
+    file: "app/features/epp/epp-history.bones.json",
+    apiPath: "/epps/employees/9700/history",
+    response: () =>
+      Array.from({ length: EPP_HISTORY_ROWS }, (_, index) => ({
+        id: 9900 + index,
+        deliveryDate: `2026-11-${String(24 - index * 6).padStart(2, "0")}`,
+        observations: pick(
+          ["", "Cambio por desgaste", "Entrega por ingreso de personal nuevo al área de pintura"],
+          index,
+        ),
+        equipment: { id: index + 1, name: pick(EPP_EQUIPMENTS, index) },
+        signature: SIGNATURE,
+        createBy: { id: 2, name: pick(PEOPLE, index + 1) },
+      })),
+    extraRoutes: [EPP_LIST],
+    prepare: async (page) => {
+      await EPP_LIST.prepare!(page);
+      await page
+        .getByRole("button", { name: /^Ver historial/ })
+        .first()
+        .click();
+    },
+    loadingLabel: "Cargando historial…",
+    ready: (page) =>
+      page
+        .locator(`[data-boneyard="epp-history"] :is(tbody tr, li)`)
+        .nth(EPP_HISTORY_ROWS - 1)
+        .waitFor(),
+  },
+  {
+    // Detalle de un colaborador en "Fuera de rango" del análisis EPP.
+    name: "bi-epp-employee",
+    path: "/business-intelligence/epp",
+    file: "app/features/business-intelligence/epp/bi-epp-employee.bones.json",
+    apiPath: `/dashboard/business-intelligence/epp/employees/${OUT_OF_RANGE_EMPLOYEE.id}`,
+    response: biEppEmployee,
+    extraRoutes: [
+      { apiPath: "/dashboard/business-intelligence/epp", response: biEppFixture },
+      { apiPath: "/dashboard/business-intelligence/epp/out-of-range", response: biEppOutOfRange },
+    ],
+    prepare: async (page) => {
+      await page.getByRole("tab", { name: "Fuera de rango" }).click();
+      await page.getByLabel(`Ver detalle de ${OUT_OF_RANGE_EMPLOYEE.name}`).first().click();
+    },
+    loadingLabel: "Cargando detalle",
+    ready: async (page) => {
+      await chartsDrawn(page, "bi-epp-employee");
+      await page.locator(`[data-boneyard="bi-epp-employee"] :is(tbody tr, li)`).nth(5).waitFor();
+    },
+  },
+];
+
 export const BONE_TARGETS: BoneTarget[] = [
   {
     name: "gemba-walk-detail",
@@ -509,4 +925,6 @@ export const BONE_TARGETS: BoneTarget[] = [
     },
   },
   ...EDIT_FORMS,
+  ...LISTS,
+  ...DETAILS,
 ];

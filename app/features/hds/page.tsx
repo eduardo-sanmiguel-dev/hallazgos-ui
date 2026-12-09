@@ -16,7 +16,7 @@ import { ROLE_ADMINISTRADOR } from "@shared/constants";
 import { notify } from "@shared/utils";
 import { formatFileSize } from "@shared/utils/evidenceImage";
 import { useConfirmDialog } from "@shared/components/ConfirmDialog";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import FilterBar, { compactFilters } from "@shared/components/FilterBar";
@@ -26,6 +26,7 @@ import ResponsiveTable, { type ResponsiveColumn } from "@shared/components/Respo
 import { HdsService } from "@services";
 import { Hds } from "@interfaces";
 import type { SortOption, SortState } from "@shared/utils";
+import listBones from "./hds-list.bones.json";
 
 export interface IFiltersHds {
   name?: string;
@@ -223,9 +224,7 @@ const HdsPage = () => {
           />
         </Grid>
       </FilterBar>
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
+      <BoneSkeleton name="hds-list" bones={listBones} loading={isLoading}>
         <ResponsiveTable
           sorting={sort}
           rows={data}
@@ -255,7 +254,7 @@ const HdsPage = () => {
             </RowActions>
           )}
         />
-      )}
+      </BoneSkeleton>
       {confirmDialog}
     </>
   );

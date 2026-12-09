@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import {
   BONE_FIELDS,
+  BONE_PIECES,
   BONE_TARGETS,
   type BoneTarget,
   boneViewport,
@@ -17,10 +18,12 @@ import {
 // Lo que se compara hueso con hueso; los textos solo por su inicio y alto
 // (el hueso mide el texto, la caja puede ser más ancha). Un campo es un solo
 // hueso: los botones dentro de él (p. ej. limpiar) no tienen el suyo, ni los
-// de una gráfica (leyenda de Highcharts), que es un solo hueso.
+// de una gráfica (leyenda de Highcharts), que es un solo hueso. Chips y lo
+// que hace de botón (acciones de fila, orden de columnas) se comparan como
+// botones; las imágenes (firmas, planos), como cajas.
 const CHART = ".highcharts-container";
 const CHECKED = {
-  boxes: `button:not(:is(${BONE_FIELDS}, ${CHART}) *), ${BONE_FIELDS}, ${CHART}`,
+  boxes: `:is(button, ${BONE_PIECES}):not(:is(${BONE_FIELDS}, ${CHART}) *), ${BONE_FIELDS}, ${CHART}, img`,
   texts: "h1, h2",
 };
 

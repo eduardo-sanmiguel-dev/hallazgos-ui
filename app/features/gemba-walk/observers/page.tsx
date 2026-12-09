@@ -6,7 +6,7 @@ import { Button } from "@mui/material";
 import Add from "@mui/icons-material/Add";
 
 import { usePaginatedList, useRestoredPlantId, useTableSort } from "@hooks";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import { GembaWalkObserversService } from "@services";
@@ -17,6 +17,7 @@ import TableGembaWalkObservers, {
 import FiltersGembaWalkObservers, {
   IFiltersGembaWalkObservers,
 } from "./_components/FiltersGembaWalkObservers";
+import listBones from "./gemba-walk-observers-list.bones.json";
 
 // Valores iniciales de los filtros (también para "Limpiar filtros").
 const defaultFilters = (): IFiltersGembaWalkObservers => ({
@@ -82,16 +83,14 @@ const GembaWalkObserversPage = () => {
         canClear={JSON.stringify(filters) !== JSON.stringify(defaultFilters())}
         onClear={() => setFilters(defaultFilters())}
       />
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
+      <BoneSkeleton name="gemba-walk-observers-list" bones={listBones} loading={isLoading}>
         <TableGembaWalkObservers
           sorting={sort}
           rows={data}
           getData={getData}
           pagination={pagination}
         />
-      )}
+      </BoneSkeleton>
     </>
   );
 };

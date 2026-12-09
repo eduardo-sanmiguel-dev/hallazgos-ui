@@ -12,7 +12,7 @@ import AddIcon from "@mui/icons-material/Add";
 import { toast } from "sonner";
 
 import { usePaginatedList, useTableSort } from "@hooks";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import FilterBar, { compactFilters, optionLabel } from "@shared/components/FilterBar";
@@ -30,6 +30,7 @@ import {
 } from "@shared/utils";
 import { useUserSessionStore } from "@store";
 import { EquipmentsService } from "@services";
+import listBones from "./equipments-list.bones.json";
 
 export interface IFiltersTopics {
   manufacturingPlantId?: number;
@@ -248,9 +249,7 @@ export default function EquipmentsPage() {
           />
         </Grid>
       </FilterBar>
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
+      <BoneSkeleton name="equipments-list" bones={listBones} loading={isLoading}>
         <CatalogTable
           sorting={sort}
           catalog="equipments"
@@ -269,7 +268,7 @@ export default function EquipmentsPage() {
             </RowActions>
           )}
         />
-      )}
+      </BoneSkeleton>
     </>
   );
 }

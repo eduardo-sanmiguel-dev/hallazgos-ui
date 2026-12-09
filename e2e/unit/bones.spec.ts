@@ -20,16 +20,18 @@ for (const target of BONE_TARGETS) {
     expect(Object.keys(breakpoints).map(Number)).toEqual([...BONE_BREAKPOINTS]);
     for (const [viewportWidth, capture] of Object.entries(breakpoints)) {
       expect(capture.name).toBe(target.name);
-      // El contenido va dentro de la ventana (menos márgenes y menú).
-      expect(capture.width).toBeLessThanOrEqual(Number(viewportWidth));
+      // El contenido va dentro de la ventana (menos márgenes y menú), salvo
+      // lo que se desplaza de lado.
+      if (!target.scrollsSideways) expect(capture.width).toBeLessThanOrEqual(Number(viewportWidth));
       expect(capture.height).toBeGreaterThan(0);
       expect(capture.bones.length).toBeGreaterThan(0);
       for (const bone of capture.bones) {
         // [x %, y px, ancho %, alto px, radio]; sin fondos de tarjeta (`c`).
         expect(bone).toHaveLength(5);
         const [x, y, w, h] = bone as number[];
+        // A la derecha puede pasarse: una tabla más ancha que la pantalla
+        // (se desplaza de lado; boneyard recorta lo que no cabe).
         expect(x).toBeGreaterThanOrEqual(-1);
-        expect(x + w).toBeLessThanOrEqual(101);
         expect(y).toBeGreaterThanOrEqual(-1);
         expect(y + h).toBeLessThanOrEqual(capture.height + 1);
         expect(w).toBeGreaterThan(0);

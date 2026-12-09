@@ -7,7 +7,7 @@ import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import dayjs, { toISOStringOrNull } from "@shared/libs/dayjs";
 
 import { usePaginatedList, useRestoredPlantId, useTableSort } from "@hooks";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import { GembaWalkCalendarService } from "@services";
@@ -18,6 +18,7 @@ import TableGembaWalkCalendar, {
 import FiltersGembaWalkCalendar, {
   IFiltersGembaWalkCalendar,
 } from "./_components/FiltersGembaWalkCalendar";
+import listBones from "./gemba-walk-calendar-list.bones.json";
 
 // Valores iniciales de los filtros (también para "Limpiar filtros").
 const defaultFilters = (): IFiltersGembaWalkCalendar => ({
@@ -101,16 +102,14 @@ const GembaWalkCalendarPage = () => {
         canClear={JSON.stringify(filters) !== JSON.stringify(defaultFilters())}
         onClear={() => setFilters(defaultFilters())}
       />
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
+      <BoneSkeleton name="gemba-walk-calendar-list" bones={listBones} loading={isLoading}>
         <TableGembaWalkCalendar
           sorting={sort}
           rows={data}
           getData={getData}
           pagination={pagination}
         />
-      )}
+      </BoneSkeleton>
     </>
   );
 };

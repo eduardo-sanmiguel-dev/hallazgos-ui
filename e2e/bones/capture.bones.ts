@@ -6,6 +6,7 @@ import { COOKIE_NOTICE_KEY, COOKIE_NOTICE_VERSION } from "../../app/_shared/util
 import {
   BONE_BREAKPOINTS,
   BONE_FIELDS,
+  BONE_PIECES,
   BONE_TARGETS,
   BONE_TOUCH_BELOW,
   boneViewport,
@@ -38,7 +39,7 @@ declare global {
 // Solo afecta la captura.
 const prepareAndSnapshot = async (
   el: Element,
-  { name, fields }: { name: string; fields: string },
+  { name, fields, pieces }: { name: string; fields: string; pieces: string },
 ) => {
   const content = el.firstElementChild;
   if (!content || !window.__BONEYARD_SNAPSHOT) throw new Error("boneyard sin modo captura");
@@ -50,12 +51,64 @@ const prepareAndSnapshot = async (
     style.setProperty("visibility", "hidden", "important");
   };
 
+  // Una tabla reparte el ancho de sus columnas según el contenido: lo que
+  // cambia aquí (bloques de texto, renglones) no debe moverla. Se fijan los
+  // anchos que tiene.
+  content.querySelectorAll("table").forEach((table) => {
+    const cells = [...(table.rows[0]?.cells ?? [])];
+    const widths = cells.map((cell) => cell.getBoundingClientRect().width);
+    table.style.width = `${table.getBoundingClientRect().width}px`;
+    table.style.tableLayout = "fixed";
+    cells.forEach((cell, index) => {
+      cell.style.boxSizing = "border-box";
+      cell.style.width = `${widths[index]}px`;
+    });
+  });
+
   // La copia del título para lectores de pantalla (visuallyHidden, con
   // position: absolute) hace que se mida letra por letra el título animado
   // de PageHeader; sin ella, el título es un hueso.
   content
     .querySelectorAll("h1 > span:first-child:not([aria-hidden])")
     .forEach((span) => ((span as HTMLElement).style.display = "none"));
+  // boneyard toma una celda de tabla con solo texto como un hueso del
+  // tamaño de la celda, e ignora el texto suelto junto a otros elementos
+  // (p. ej. el título de una columna junto a su flecha de orden). Ese texto
+  // va en un bloque en línea, que mide lo que el texto y parte los renglones
+  // igual; en un contenedor flex o grid tampoco cambia el acomodo. Va antes
+  // de ocultar nada: lo que se oculta por partes (p. ej. un chip) se lleva
+  // también ese bloque.
+  const wrapText = (nodes: ChildNode[]) => {
+    const text = document.createElement("span");
+    text.style.display = "inline-block";
+    // Sin pasar de su caja: un texto cortado con "…" mide lo que se ve.
+    text.style.maxWidth = "100%";
+    text.style.overflow = "hidden";
+    text.style.textOverflow = "inherit";
+    text.style.verticalAlign = "top";
+    nodes[0].before(text);
+    text.append(...nodes);
+  };
+  const isText = (node: ChildNode) =>
+    node.nodeType === Node.TEXT_NODE && !!node.textContent?.trim();
+  content.querySelectorAll("td, th").forEach((cell) => {
+    const inline = [...cell.children].every((child) =>
+      ["inline", "contents"].includes(getComputedStyle(child).display),
+    );
+    if (!inline) return;
+    if (cell.textContent?.trim()) wrapText([...cell.childNodes]);
+    // Sin texto (p. ej. una firma): cada imagen o ícono, su propio hueso.
+    else
+      for (const child of cell.children) {
+        if (getComputedStyle(child).display === "inline") {
+          (child as HTMLElement).style.display = "inline-block";
+        }
+      }
+  });
+  content.querySelectorAll("*").forEach((node) => {
+    if (!node.children.length || !/flex|grid/.test(getComputedStyle(node).display)) return;
+    [...node.childNodes].filter(isText).forEach((text) => wrapText([text]));
+  });
   // Campos de MUI: un bloque con su contorno, sin etiqueta, valor ni ícono.
   content.querySelectorAll(".MuiInputLabel-root").forEach(hide);
   content
@@ -66,6 +119,9 @@ const prepareAndSnapshot = async (
         .join(", "),
     )
     .forEach(hide);
+  // Chips y lo que hace de botón sin serlo (acciones de fila, títulos de
+  // columna que ordenan): un bloque, no ícono y texto por separado.
+  content.querySelectorAll(`:is(${pieces}) > *`).forEach(hide);
   // Barras de progreso: el riel completo, no la parte llena (que MUI recorre
   // con translateX).
   content.querySelectorAll('[role="progressbar"] > *').forEach(hide);
@@ -81,6 +137,20 @@ const prepareAndSnapshot = async (
   content.querySelectorAll("*").forEach((node) => {
     if (getComputedStyle(node).position === "fixed") hide(node);
   });
+  // Cajas vacías y sin fondo ni borde (espaciadores, el riel de
+  // "Actualizando", celdas sin dato): no se ven, no son hueso.
+  content.querySelectorAll("*").forEach((node) => {
+    if (node.children.length || node.textContent?.trim()) return;
+    if (/^(img|svg|video|canvas|input|button|textarea|select)$/i.test(node.tagName)) return;
+    const style = getComputedStyle(node);
+    const surface =
+      !["rgba(0, 0, 0, 0)", "transparent"].includes(style.backgroundColor) ||
+      style.backgroundImage !== "none" ||
+      parseFloat(style.borderTopWidth) > 0 ||
+      parseFloat(style.borderBottomWidth) > 0;
+    // El borde de una celda es la línea de la fila, no un bloque.
+    if (!surface || /^(td|th)$/i.test(node.tagName)) hide(node);
+  });
   // Textos (y títulos o párrafos con spans adentro): del ancho de su texto,
   // no de la fila, si van alineados a la izquierda. No cambia renglones ni
   // altos.
@@ -92,12 +162,57 @@ const prepareAndSnapshot = async (
       node.style.width = "fit-content";
     }
   });
+  // Un texto de varios renglones: un hueso por renglón, no un bloque. Se
+  // agrupan las palabras por renglón y cada uno va en un bloque que no se
+  // parte; caben igual que antes, así que no cambia el acomodo. Si una
+  // palabra se partió (overflow-wrap: anywhere), se queda como estaba.
+  const splitLines = (node: HTMLElement) => {
+    const parts = (node.textContent ?? "").trim().split(/\s+/);
+    const words = parts.map((part) => {
+      const word = document.createElement("span");
+      word.textContent = part;
+      return word;
+    });
+    const original = node.textContent;
+    node.replaceChildren(...words.flatMap((word, index) => (index ? [" ", word] : [word])));
+    const lines: string[][] = [];
+    let top = 0;
+    for (const word of words) {
+      const rects = word.getClientRects();
+      if (rects.length !== 1) {
+        node.textContent = original;
+        return;
+      }
+      if (!lines.length || Math.abs(rects[0].top - top) > 2) lines.push([]);
+      top = rects[0].top;
+      lines.at(-1)!.push(word.textContent ?? "");
+    }
+    node.replaceChildren(
+      ...lines.flatMap((line, index) => {
+        const block = document.createElement("span");
+        block.style.display = "inline-block";
+        block.style.whiteSpace = "nowrap";
+        block.dataset.boneLine = "";
+        block.textContent = line.join(" ");
+        return index ? [" ", block] : [block];
+      }),
+    );
+  };
+  content.querySelectorAll<HTMLElement>("*").forEach((node) => {
+    if (node.children.length || !node.textContent?.trim()) return;
+    if (/^(button|input|textarea|select|option)$/i.test(node.tagName)) return;
+    const style = getComputedStyle(node);
+    if (style.visibility !== "visible" || style.display === "none") return;
+    const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2;
+    if (node.getBoundingClientRect().height > lineHeight * 1.5) splitLines(node);
+  });
 
   // Que el navegador aplique los cambios antes de medir.
   for (let frame = 0; frame < 2; frame++) {
     await new Promise((resolve) => requestAnimationFrame(resolve));
   }
   const snapshot = window.__BONEYARD_SNAPSHOT(content, name);
+  const LINE_GAP = 4;
   const width = snapshot.width;
   // En px, para comparar cajas.
   const box = ({ x, y, w, h }: Snapshot["bones"][number]) => ({
@@ -105,6 +220,22 @@ const prepareAndSnapshot = async (
     right: ((x + w) / 100) * width,
     top: y,
     bottom: y + h,
+  });
+  // Renglones de un texto partido: con aire entre uno y otro, como los
+  // esqueletos de texto de MUI (si no, se ven como un bloque).
+  const origin = content.getBoundingClientRect();
+  content.querySelectorAll("[data-bone-line]").forEach((line) => {
+    const rect = line.getBoundingClientRect();
+    const bone = snapshot.bones.find(
+      (candidate) =>
+        Math.abs(candidate.y - Math.round(rect.top - origin.top)) <= 1 &&
+        Math.abs(box(candidate).left - (rect.left - origin.left)) <= 1 &&
+        Math.abs(candidate.h - Math.round(rect.height)) <= 1,
+    );
+    if (bone) {
+      bone.y += LINE_GAP / 2;
+      bone.h -= LINE_GAP;
+    }
   });
   const visible = snapshot.bones.filter(({ c }) => !c);
   // Un hueso dentro de otro no se ve; con el color semitransparente solo
@@ -192,6 +323,7 @@ for (const target of BONE_TARGETS) {
       const snapshot = await root.evaluate(prepareAndSnapshot, {
         name: target.name,
         fields: BONE_FIELDS,
+        pieces: BONE_PIECES,
       });
       expect(snapshot.bones.length, `huesos en ${width}px`).toBeGreaterThan(0);
       captures.set(width, snapshot);

@@ -8,7 +8,7 @@ import PrintIcon from "@mui/icons-material/Print";
 import QRCode from "qrcode";
 
 import { usePaginatedList, useRestoredPlantId, useTableSort } from "@hooks";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import { notify } from "@shared/utils";
@@ -23,6 +23,7 @@ import FiltersEmergencyTeams, {
   IFiltersEmergencyTeams,
 } from "./_components/FiltersEmergencyTeams";
 import { qrPrintItem } from "./_components/qrPrint";
+import listBones from "./emergency-teams-list.bones.json";
 
 const EmergencyTeamsPage = () => {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -243,9 +244,7 @@ const EmergencyTeamsPage = () => {
         <RefreshButton onClick={() => getData()} />
       </PageHeader>
       <FiltersEmergencyTeams filters={filters} setFilters={setFilters} count={count} sort={sort} />
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
+      <BoneSkeleton name="emergency-teams-list" bones={listBones} loading={isLoading}>
         <EmergencyTeamsTable
           rows={data}
           selectedIds={selectedIds}
@@ -254,7 +253,7 @@ const EmergencyTeamsPage = () => {
           pagination={pagination}
           sorting={sort}
         />
-      )}
+      </BoneSkeleton>
     </>
   );
 };

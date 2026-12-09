@@ -16,7 +16,7 @@ import TableEvidences, {
   EVIDENCE_DEFAULT_SORT,
   EVIDENCE_SORT_OPTIONS,
 } from "./_components/TableEvidences";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import ErrorState from "@shared/components/ErrorState";
 import FiltersEvidence, { FiltersEvidences } from "./_components/FiltersEvidence";
 import DownloadExcelDialog from "./_components/DownloadExcelDialog";
@@ -25,6 +25,7 @@ import { sortSummary } from "@shared/utils/tableSort";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import { EvidencesService } from "@services";
+import listBones from "./hallazgos-list.bones.json";
 
 const filtersFromSearch = (
   searchParams: URLSearchParams,
@@ -235,26 +236,26 @@ export default function HallazgosPage() {
             md: 12,
           }}
         >
-          {isLoading ? (
-            <TableSkeleton />
-          ) : isError ? (
+          {isError ? (
             <ErrorState
               offline={typeof navigator !== "undefined" && !navigator.onLine}
               onRetry={getData}
             />
           ) : (
-            <TableEvidences
-              rows={evidences}
-              getData={getData}
-              page={page}
-              setPage={setPage}
-              rowsPerPage={rowsPerPage}
-              setRowsPerPage={setRowsPerPage}
-              countEvidence={countEvidence}
-              openEvidenceId={linkedEvidenceId}
-              onCloseLinkedEvidence={() => setLinkedEvidenceId(0)}
-              sorting={sort}
-            />
+            <BoneSkeleton name="hallazgos-list" bones={listBones} loading={isLoading}>
+              <TableEvidences
+                rows={evidences}
+                getData={getData}
+                page={page}
+                setPage={setPage}
+                rowsPerPage={rowsPerPage}
+                setRowsPerPage={setRowsPerPage}
+                countEvidence={countEvidence}
+                openEvidenceId={linkedEvidenceId}
+                onCloseLinkedEvidence={() => setLinkedEvidenceId(0)}
+                sorting={sort}
+              />
+            </BoneSkeleton>
           )}
         </Grid>
       </Grid>

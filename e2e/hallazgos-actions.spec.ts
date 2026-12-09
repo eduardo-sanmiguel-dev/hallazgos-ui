@@ -327,6 +327,64 @@ test.describe("Hallazgos: acciones", () => {
     expect(errors).toEqual([]);
   });
 
+  test("miniaturas y visor avisan mientras llega cada foto y si no se pudo cargar", async ({
+    page,
+  }) => {
+    const errors = trackPageErrors(page);
+    await openList(page);
+    // Con mala señal: la foto del progreso se retiene y la del hallazgo falla.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/static/images/**", async (route) => {
+      const url = route.request().url();
+      if (url.includes("e2e-evidence")) return route.fulfill({ status: 404 });
+      if (url.includes("e2e-process")) await held;
+      return route.fulfill({ contentType: "image/png", body: PNG_1X1 });
+    });
+
+    await viewDetails(page, 9003);
+    const detail = page.getByRole("dialog", { name: "Hallazgo #9003" });
+    const thumb = (title: string) =>
+      detail.getByRole("button", { name: new RegExp(`^${title} #9003 .*\\. Ver en grande$`) });
+    // Miniaturas: cada una con su estado; "Ampliar" solo sobre la que llegó.
+    for (const title of ["Foto del hallazgo", "Foto del progreso", "Foto de la solución"])
+      await thumb(title).scrollIntoViewIfNeeded();
+    await expect(thumb("Foto del hallazgo").getByRole("status")).toHaveText(
+      "No se pudo cargar la foto.",
+    );
+    await expect(thumb("Foto del progreso").getByRole("status")).toHaveText("Cargando foto…");
+    await expect(thumb("Foto de la solución").getByRole("status")).toBeHidden();
+    await expect(thumb("Foto de la solución").getByText("Ampliar")).toBeVisible();
+    await expect(thumb("Foto del progreso").getByText("Ampliar")).toBeHidden();
+
+    await thumb("Foto de la solución").click();
+    const loaded = (dialog: ReturnType<Page["getByRole"]>) =>
+      dialog
+        .getByRole("img")
+        .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0);
+    const solution = page.getByRole("dialog", { name: "Foto de la solución" });
+    await expect.poll(() => loaded(solution)).toBe(true);
+    await expect(solution.getByText("Cargando foto…")).toHaveCount(0);
+
+    // La siguiente no ha llegado: se avisa y no queda la anterior a la vista
+    // bajo el título nuevo.
+    await page.getByRole("button", { name: "Foto anterior" }).click();
+    const progress = page.getByRole("dialog", { name: "Foto del progreso" });
+    await expect(progress.getByRole("status")).toHaveText("Cargando foto…");
+    await expect(progress.getByRole("img")).toHaveCount(1);
+    expect(await loaded(progress)).toBe(false);
+    release();
+    await expect.poll(() => loaded(progress)).toBe(true);
+    await expect(progress.getByText("Cargando foto…")).toHaveCount(0);
+
+    // La del hallazgo no se pudo bajar.
+    await page.getByRole("button", { name: "Foto anterior" }).click();
+    await expect(
+      page.getByRole("dialog", { name: "Foto del hallazgo" }).getByRole("status"),
+    ).toHaveText("No se pudo cargar la foto.");
+    expect(errors).toEqual([]);
+  });
+
   test("pasa un hallazgo a En progreso con imagen (sin guardar)", async ({ page }) => {
     const writes = await captureWrites(page);
     await openList(page);

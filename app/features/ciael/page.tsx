@@ -14,9 +14,10 @@ import FiltersCiaels, {
 import { CiaelsService } from "@services";
 import SimCardDownloadIcon from "@mui/icons-material/SimCardDownload";
 import { usePaginatedList, useRestoredPlantId, useTableSort } from "@hooks";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
+import listBones from "./ciael-list.bones.json";
 
 const CiaelPage = () => {
   const [open, setOpen] = useState(false);
@@ -68,11 +69,9 @@ const CiaelPage = () => {
         <RefreshButton onClick={() => getData()} />
       </PageHeader>
       <FiltersCiaels filters={filters} setFilters={setFilters} count={count} sort={sort} />
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
+      <BoneSkeleton name="ciael-list" bones={listBones} loading={isLoading}>
         <TableCiaels sorting={sort} data={ciaels} pagination={pagination} />
-      )}
+      </BoneSkeleton>
     </>
   );
 };

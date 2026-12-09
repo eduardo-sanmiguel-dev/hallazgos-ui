@@ -6,7 +6,7 @@ import { Button } from "@mui/material";
 import Add from "@mui/icons-material/Add";
 
 import { usePaginatedList, useTableSort } from "@hooks";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import { SecondaryTypesService } from "@services";
@@ -15,6 +15,7 @@ import TableSecondaryTypes, {
   SECONDARY_TYPE_SORT_OPTIONS,
 } from "./_components/TableSecondaryTypes";
 import FiltersSecondaryTypes, { IFiltersSecondaryTypes } from "./_components/FiltersSecondaryTypes";
+import listBones from "./secondary-types-list.bones.json";
 
 // Valores iniciales de los filtros (también para "Limpiar filtros").
 const defaultFilters = (): IFiltersSecondaryTypes => ({
@@ -74,11 +75,9 @@ const SecondaryTypesPage = () => {
         canClear={JSON.stringify(filters) !== JSON.stringify(defaultFilters())}
         onClear={() => setFilters(defaultFilters())}
       />
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
+      <BoneSkeleton name="secondary-types-list" bones={listBones} loading={isLoading}>
         <TableSecondaryTypes sorting={sort} rows={data} getData={getData} pagination={pagination} />
-      )}
+      </BoneSkeleton>
     </>
   );
 };

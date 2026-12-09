@@ -6,7 +6,7 @@ import { Button } from "@mui/material";
 import Add from "@mui/icons-material/Add";
 
 import { usePaginatedList, useRestoredPlantId, useTableSort } from "@hooks";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import { EmployeesService } from "@services";
@@ -18,6 +18,7 @@ import TableEmployees, {
   EMPLOYEE_DEFAULT_SORT,
   EMPLOYEE_SORT_OPTIONS,
 } from "./_components/TableEmployees.";
+import listBones from "./employees-list.bones.json";
 
 const EmployeesPage = () => {
   // Con la planta que restaura su filtro: la primera página sale una vez.
@@ -69,11 +70,9 @@ const EmployeesPage = () => {
         <RefreshButton onClick={() => getData()} />
       </PageHeader>
       <FiltersEmployees sort={sort} filters={filters} setFilters={setFilters} count={count} />
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
+      <BoneSkeleton name="employees-list" bones={listBones} loading={isLoading}>
         <TableEmployees sorting={sort} rows={data} getData={getData} pagination={pagination} />
-      )}
+      </BoneSkeleton>
     </>
   );
 };

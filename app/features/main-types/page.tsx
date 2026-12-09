@@ -6,7 +6,7 @@ import { Button } from "@mui/material";
 import Add from "@mui/icons-material/Add";
 
 import { usePaginatedList, useTableSort } from "@hooks";
-import { TableSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
 import { MainTypesService } from "@services";
@@ -15,6 +15,7 @@ import TableMainTypes, {
   MAIN_TYPE_SORT_OPTIONS,
 } from "./_components/TableMainTypes";
 import FiltersMainTypes, { IFiltersMainTypes } from "./_components/FiltersMainTypes";
+import listBones from "./main-types-list.bones.json";
 
 // Valores iniciales de los filtros (también para "Limpiar filtros").
 const defaultFilters = (): IFiltersMainTypes => ({
@@ -69,11 +70,9 @@ const MainTypesPage = () => {
         canClear={JSON.stringify(filters) !== JSON.stringify(defaultFilters())}
         onClear={() => setFilters(defaultFilters())}
       />
-      {isLoading ? (
-        <TableSkeleton />
-      ) : (
+      <BoneSkeleton name="main-types-list" bones={listBones} loading={isLoading}>
         <TableMainTypes sorting={sort} rows={data} getData={getData} pagination={pagination} />
-      )}
+      </BoneSkeleton>
     </>
   );
 };

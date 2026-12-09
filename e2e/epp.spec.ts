@@ -577,9 +577,14 @@ test.describe("EPP: lista de entregas", () => {
 
     await page.getByRole("button", { name: "Ver historial de E2E Beto" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Cargando historial…" })).toBeVisible();
+    // Primera carga: el esqueleto a la medida ocupa el lugar de la tabla.
+    const skeleton = page.getByRole("status", { name: "Cargando historial…" });
     await expect(
-      page.getByRole("table", { name: "Historial de entrega de E2E Beto" }),
-    ).toHaveAttribute("aria-busy", "true");
+      skeleton.locator('[data-boneyard="epp-history"] [data-boneyard-bone]').first(),
+    ).toBeVisible();
+    await expect(page.getByRole("table", { name: "Historial de entrega de E2E Beto" })).toHaveCount(
+      0,
+    );
 
     release();
     const alert = page
@@ -661,7 +666,7 @@ test.describe("EPP: lista de entregas", () => {
       expect(errors).toEqual([]);
     });
 
-    test("mientras llega el historial muestra renglones esqueleto", async ({ page }) => {
+    test("mientras llega el historial muestra el esqueleto a la medida", async ({ page }) => {
       let userId = 0;
       let release!: () => void;
       const held = new Promise<void>((resolve) => (release = resolve));
@@ -678,7 +683,9 @@ test.describe("EPP: lista de entregas", () => {
       await card.getByRole("button", { name: "Ver historial" }).click();
       const loading = card.getByRole("status", { name: "Cargando historial…" });
       await expect(loading).toBeVisible();
-      await expect(loading.locator(".MuiSkeleton-root")).toHaveCount(9);
+      await expect(
+        loading.locator('[data-boneyard="epp-history"] [data-boneyard-bone]').first(),
+      ).toBeVisible();
 
       release();
       await expect(
