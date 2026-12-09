@@ -27,6 +27,7 @@ import FormContainer from "@shared/components/FormContainer";
 import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
+import formBones from "./equipments-form.bones.json";
 
 const LIST_HREF = "/equipments";
 
@@ -46,6 +47,9 @@ const EMPTY_FORM: EquipmentForm = {
 
 // Antes era un diálogo sobre la lista; ahora es su propia ruta, como el
 // resto de los catálogos de Configuración.
+// Esqueleto de la edición, medido de esta pantalla (pnpm bones).
+const BONES = { name: "equipments-form", data: formBones };
+
 const EquipmentsFormPage = () => {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -112,6 +116,7 @@ const EquipmentsFormPage = () => {
   if (isEditRecordPending(record.status)) {
     return (
       <EditRecordState
+        bones={BONES}
         status={record.status}
         onRetry={record.retry}
         title={title}
@@ -122,7 +127,7 @@ const EquipmentsFormPage = () => {
   }
 
   return (
-    <FormContainer>
+    <FormContainer bones={BONES}>
       <PageHeader title={title} breadcrumbs onNavigate={leave.go} />
       <FormSection
         title="Datos del equipo"

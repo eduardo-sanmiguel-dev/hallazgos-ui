@@ -25,8 +25,12 @@ import FormContainer from "@shared/components/FormContainer";
 import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
+import formBones from "./secondary-types-form.bones.json";
 
 const LIST_HREF = "/secondary-types";
+
+// Esqueleto de la edición, medido de esta pantalla (pnpm bones).
+const BONES = { name: "secondary-types-form", data: formBones };
 
 const SecondaryTypesFormPage = () => {
   const [form, setForm] = useState({
@@ -114,6 +118,7 @@ const SecondaryTypesFormPage = () => {
   if (isEditRecordPending(record.status)) {
     return (
       <EditRecordState
+        bones={BONES}
         status={record.status}
         onRetry={record.retry}
         title={title}
@@ -124,7 +129,7 @@ const SecondaryTypesFormPage = () => {
   }
 
   return (
-    <FormContainer>
+    <FormContainer bones={BONES}>
       <PageHeader title={title} breadcrumbs onNavigate={leave.go} />
       <FormSection
         title="Datos del tipo de criterio"

@@ -19,12 +19,16 @@ import FormContainer from "@shared/components/FormContainer";
 import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
+import formBones from "./areas-form.bones.json";
 import AreaImageCoordinateSelector, {
   type AreaMarkedPoint,
 } from "../_components/AreaImageCoordinateSelector";
 import { PLANT_PLAN } from "../_lib/plantPlan";
 
 const LIST_HREF = "/areas";
+
+// Esqueleto de la edición, medido de esta pantalla (pnpm bones).
+const BONES = { name: "areas-form", data: formBones };
 
 const AreasFormPage = () => {
   const [pointToPersist, setPointToPersist] = useState<AreaMarkedPoint | null>(null);
@@ -107,6 +111,7 @@ const AreasFormPage = () => {
   if (isEditRecordPending(record.status)) {
     return (
       <EditRecordState
+        bones={BONES}
         status={record.status}
         onRetry={record.retry}
         title={title}
@@ -117,7 +122,7 @@ const AreasFormPage = () => {
   }
 
   return (
-    <FormContainer>
+    <FormContainer bones={BONES}>
       <PageHeader title={title} breadcrumbs onNavigate={leave.go} />
       <FormSection
         title="Datos de la zona"

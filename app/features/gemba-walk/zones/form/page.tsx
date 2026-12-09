@@ -19,8 +19,12 @@ import FormContainer from "@shared/components/FormContainer";
 import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
+import formBones from "./gemba-walk-zones-form.bones.json";
 
 const LIST_HREF = "/gemba-walk/zones";
+
+// Esqueleto de la edición, medido de esta pantalla (pnpm bones).
+const BONES = { name: "gemba-walk-zones-form", data: formBones };
 
 const GembaWalkZonesFormPage = () => {
   const [form, setForm] = useState({
@@ -95,6 +99,7 @@ const GembaWalkZonesFormPage = () => {
   if (isEditRecordPending(record.status)) {
     return (
       <EditRecordState
+        bones={BONES}
         status={record.status}
         onRetry={record.retry}
         title={title}
@@ -105,7 +110,7 @@ const GembaWalkZonesFormPage = () => {
   }
 
   return (
-    <FormContainer>
+    <FormContainer bones={BONES}>
       <PageHeader title={title} breadcrumbs onNavigate={leave.go} />
       <FormSection
         title="Datos generales"

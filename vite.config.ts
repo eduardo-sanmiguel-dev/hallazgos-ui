@@ -148,6 +148,8 @@ export default defineConfig(({ mode }) => {
     },
     fmt: {
       ignorePatterns: [
+        // Generados por `pnpm bones`, un hueso por renglón.
+        "**/*.bones.json",
         "dist/**",
         "dist.*/**",
         "coverage/**",

@@ -21,6 +21,7 @@ import FormContainer from "@shared/components/FormContainer";
 import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
+import formBones from "./gemba-walk-observers-form.bones.json";
 
 const LIST_HREF = "/gemba-walk/observers";
 
@@ -28,6 +29,9 @@ interface Option {
   id: number;
   name: string;
 }
+
+// Esqueleto de la edición, medido de esta pantalla (pnpm bones).
+const BONES = { name: "gemba-walk-observers-form", data: formBones };
 
 const GembaWalkObserversFormPage = () => {
   const [form, setForm] = useState<{
@@ -160,6 +164,7 @@ const GembaWalkObserversFormPage = () => {
   if (isEditRecordPending(record.status)) {
     return (
       <EditRecordState
+        bones={BONES}
         status={record.status}
         onRetry={record.retry}
         title={title}
@@ -170,7 +175,7 @@ const GembaWalkObserversFormPage = () => {
   }
 
   return (
-    <FormContainer>
+    <FormContainer bones={BONES}>
       <PageHeader title={title} breadcrumbs onNavigate={leave.go} />
       <FormSection title="Recorrido" description="Planta y zona del recorrido que van a observar.">
         <SelectManufacturingPlantsOwn

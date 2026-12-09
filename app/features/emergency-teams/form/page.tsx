@@ -21,6 +21,7 @@ import FormContainer from "@shared/components/FormContainer";
 import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
+import formBones from "./emergency-teams-form.bones.json";
 import { DECIMAL_INPUT, toDecimal } from "@shared/utils/inputModes";
 
 const LIST_HREF = "/emergency-teams";
@@ -32,6 +33,9 @@ const extinguisherTypes = [
   ExtinguisherType.EXTINTOR_TIPO_D,
   ExtinguisherType.EXTINTOR_DE_SOLKAFLAN,
 ];
+
+// Esqueleto de la edición, medido de esta pantalla (pnpm bones).
+const BONES = { name: "emergency-teams-form", data: formBones };
 
 const EmergencyTeamsFormPage = () => {
   const [form, setForm] = useState({
@@ -124,6 +128,7 @@ const EmergencyTeamsFormPage = () => {
   if (isEditRecordPending(record.status)) {
     return (
       <EditRecordState
+        bones={BONES}
         status={record.status}
         onRetry={record.retry}
         title={title}
@@ -134,7 +139,7 @@ const EmergencyTeamsFormPage = () => {
   }
 
   return (
-    <FormContainer>
+    <FormContainer bones={BONES}>
       <PageHeader title={title} breadcrumbs onNavigate={leave.go} />
       <FormSection
         title="Planta y lugar"

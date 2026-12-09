@@ -23,7 +23,7 @@ import { alpha } from "@mui/material/styles";
 import { GembaWalksService, parseApiError } from "@services";
 import { GembaWalk } from "@interfaces";
 import { stringToDateWithTime } from "@shared/utils";
-import { DetailSkeleton } from "@shared/components/Skeletons";
+import BoneSkeleton from "@shared/components/BoneSkeleton";
 import EmptyState from "@shared/components/EmptyState";
 import ErrorState from "@shared/components/ErrorState";
 import StatusChip from "@shared/components/StatusChip";
@@ -34,6 +34,10 @@ import { groupByCategory } from "../_components/groupByCategory";
 import { complianceOf } from "../_components/TableGembaWalks";
 import { formatDuration } from "../_components/formatDuration";
 import ComplianceMeter from "../_components/ComplianceMeter";
+import detailBones from "./gemba-walk-detail.bones.json";
+
+// Nombre de la captura del esqueleto (pnpm bones).
+const BONES_NAME = "gemba-walk-detail";
 
 type Filter = "all" | "nonCompliant";
 
@@ -142,7 +146,9 @@ const GembaWalkDetail = () => {
     );
   }
 
-  if (status === "loading" || !gembaWalk) return <DetailSkeleton />;
+  if (status === "loading" || !gembaWalk) {
+    return <BoneSkeleton name={BONES_NAME} bones={detailBones} loading />;
+  }
 
   const calendar = gembaWalk.gembaWalkCalendar;
   const zone = calendar.gembaWalkZone;
@@ -158,269 +164,279 @@ const GembaWalkDetail = () => {
     .filter(({ items }) => items.length > 0);
 
   return (
-    <Box
-      sx={{
-        width: "100%",
-        display: "grid",
-        gap: { xs: 2, md: 3 },
-        alignItems: "start",
-        gridTemplateColumns: {
-          xs: "minmax(0, 1fr)",
-          md: "minmax(0, 2fr) minmax(0, 1fr)",
-        },
-        gridTemplateAreas: {
-          xs: `"summary" "kpis" "results" "data"`,
-          md: `"summary summary" "kpis kpis" "results data"`,
-        },
-      }}
-    >
-      {/* Resumen */}
-      <Box
-        component="header"
-        // Color propio: el layout pinta los <header> con otro tono.
-        sx={{ gridArea: "summary", color: "text.primary" }}
-      >
-        <Typography variant="overline" sx={{ color: "text.secondary", lineHeight: 1.5 }}>
-          {zone.manufacturingPlant.name}
-        </Typography>
-        <Typography variant="h5" component="h2" sx={{ fontWeight: 700, overflowWrap: "anywhere" }}>
-          {zone.nameZone} - {zone.nameLocation}
-        </Typography>
-        <Stack
-          direction="row"
-          spacing={1}
-          useFlexGap
-          sx={{ mt: 1.5, alignItems: "center", flexWrap: "wrap" }}
-        >
-          <StatusChip
-            size="small"
-            tone={calendar.isAdditional ? "info" : "success"}
-            variant="outlined"
-            label={calendar.isAdditional ? "Recorrido adicional" : "Recorrido regular"}
-          />
-          {/* Sin conceptos evaluados no hay nada que resumir. */}
-          {compliant + nonCompliant > 0 && (
-            <StatusChip
-              size="small"
-              tone={nonCompliant ? "error" : "success"}
-              label={
-                nonCompliant
-                  ? `${nonCompliant} ${nonCompliant === 1 ? "concepto no cumple" : "conceptos no cumplen"}`
-                  : "Todo cumple"
-              }
-            />
-          )}
-        </Stack>
-        <Stack
-          direction="row"
-          spacing={2}
-          useFlexGap
-          sx={{ mt: 1.5, flexWrap: "wrap", color: "text.secondary" }}
-        >
-          <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-            <PersonOutlineIcon fontSize="small" aria-hidden />
-            <Typography variant="body2">{gembaWalk.createdBy?.name || "Sin observador"}</Typography>
-          </Stack>
-          <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-            <EventOutlinedIcon fontSize="small" aria-hidden />
-            <Typography variant="body2">
-              Programado {stringToDateWithTime(calendar.scheduledAt)}
-            </Typography>
-          </Stack>
-        </Stack>
-      </Box>
-
-      {/* Indicadores */}
+    <BoneSkeleton name={BONES_NAME} bones={detailBones} loading={false}>
       <Box
         sx={{
-          gridArea: "kpis",
+          width: "100%",
           display: "grid",
-          gap: 2,
+          gap: { xs: 2, md: 3 },
+          alignItems: "start",
           gridTemplateColumns: {
             xs: "minmax(0, 1fr)",
-            sm: "minmax(0, 2fr) minmax(0, 1fr)",
+            md: "minmax(0, 2fr) minmax(0, 1fr)",
+          },
+          gridTemplateAreas: {
+            xs: `"summary" "kpis" "results" "data"`,
+            md: `"summary summary" "kpis kpis" "results data"`,
           },
         }}
       >
-        <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: 2 }}>
-          <ComplianceMeter compliant={compliant} nonCompliant={nonCompliant} />
-        </Paper>
-        <Kpi
-          label="Duración"
-          value={formatDuration(gembaWalk.durationSeconds)}
-          icon={<TimerOutlinedIcon fontSize="small" />}
-          hint={gembaWalk.startedAt ? "Desde el inicio hasta el registro" : "Sin hora de inicio"}
-        />
-      </Box>
-
-      {/* Resultados */}
-      <Box sx={{ gridArea: "results", minWidth: 0 }}>
-        <DetailSection
-          title="Resultados"
-          action={
-            <ToggleButtonGroup
-              exclusive
-              size="small"
-              value={filter}
-              onChange={(_, value: Filter | null) => value && setFilter(value)}
-              aria-label="Mostrar resultados"
-            >
-              <ToggleButton value="all">Todos ({compliant + nonCompliant})</ToggleButton>
-              <ToggleButton value="nonCompliant" color="error">
-                No cumple ({nonCompliant})
-              </ToggleButton>
-            </ToggleButtonGroup>
-          }
+        {/* Resumen */}
+        <Box
+          component="header"
+          // Color propio: el layout pinta los <header> con otro tono.
+          sx={{ gridArea: "summary", color: "text.primary" }}
         >
-          {!visibleGroups.length ? (
-            filter === "nonCompliant" ? (
-              <EmptyState
+          <Typography variant="overline" sx={{ color: "text.secondary", lineHeight: 1.5 }}>
+            {zone.manufacturingPlant.name}
+          </Typography>
+          <Typography
+            variant="h5"
+            component="h2"
+            sx={{ fontWeight: 700, overflowWrap: "anywhere" }}
+          >
+            {zone.nameZone} - {zone.nameLocation}
+          </Typography>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ mt: 1.5, alignItems: "center", flexWrap: "wrap" }}
+          >
+            <StatusChip
+              size="small"
+              tone={calendar.isAdditional ? "info" : "success"}
+              variant="outlined"
+              label={calendar.isAdditional ? "Recorrido adicional" : "Recorrido regular"}
+            />
+            {/* Sin conceptos evaluados no hay nada que resumir. */}
+            {compliant + nonCompliant > 0 && (
+              <StatusChip
                 size="small"
-                title="Todo cumple"
-                description="Ningún concepto quedó como «No cumple» en este recorrido."
+                tone={nonCompliant ? "error" : "success"}
+                label={
+                  nonCompliant
+                    ? `${nonCompliant} ${nonCompliant === 1 ? "concepto no cumple" : "conceptos no cumplen"}`
+                    : "Todo cumple"
+                }
               />
+            )}
+          </Stack>
+          <Stack
+            direction="row"
+            spacing={2}
+            useFlexGap
+            sx={{ mt: 1.5, flexWrap: "wrap", color: "text.secondary" }}
+          >
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+              <PersonOutlineIcon fontSize="small" aria-hidden />
+              <Typography variant="body2">
+                {gembaWalk.createdBy?.name || "Sin observador"}
+              </Typography>
+            </Stack>
+            <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
+              <EventOutlinedIcon fontSize="small" aria-hidden />
+              <Typography variant="body2">
+                Programado {stringToDateWithTime(calendar.scheduledAt)}
+              </Typography>
+            </Stack>
+          </Stack>
+        </Box>
+
+        {/* Indicadores */}
+        <Box
+          sx={{
+            gridArea: "kpis",
+            display: "grid",
+            gap: 2,
+            gridTemplateColumns: {
+              xs: "minmax(0, 1fr)",
+              sm: "minmax(0, 2fr) minmax(0, 1fr)",
+            },
+          }}
+        >
+          <Paper variant="outlined" sx={{ p: { xs: 2, sm: 2.5 }, borderRadius: 2 }}>
+            <ComplianceMeter compliant={compliant} nonCompliant={nonCompliant} />
+          </Paper>
+          <Kpi
+            label="Duración"
+            value={formatDuration(gembaWalk.durationSeconds)}
+            icon={<TimerOutlinedIcon fontSize="small" />}
+            hint={gembaWalk.startedAt ? "Desde el inicio hasta el registro" : "Sin hora de inicio"}
+          />
+        </Box>
+
+        {/* Resultados */}
+        <Box sx={{ gridArea: "results", minWidth: 0 }}>
+          <DetailSection
+            title="Resultados"
+            action={
+              <ToggleButtonGroup
+                exclusive
+                size="small"
+                value={filter}
+                onChange={(_, value: Filter | null) => value && setFilter(value)}
+                aria-label="Mostrar resultados"
+              >
+                <ToggleButton value="all">Todos ({compliant + nonCompliant})</ToggleButton>
+                <ToggleButton value="nonCompliant" color="error">
+                  No cumple ({nonCompliant})
+                </ToggleButton>
+              </ToggleButtonGroup>
+            }
+          >
+            {!visibleGroups.length ? (
+              filter === "nonCompliant" ? (
+                <EmptyState
+                  size="small"
+                  title="Todo cumple"
+                  description="Ningún concepto quedó como «No cumple» en este recorrido."
+                />
+              ) : (
+                <EmptyState
+                  size="small"
+                  title="Sin resultados"
+                  description="Este recorrido no tiene conceptos evaluados."
+                />
+              )
             ) : (
-              <EmptyState
-                size="small"
-                title="Sin resultados"
-                description="Este recorrido no tiene conceptos evaluados."
-              />
-            )
-          ) : (
-            <Stack spacing={3}>
-              {visibleGroups.map(({ category, items, total, compliantInGroup }) => (
-                <Box component="section" key={category}>
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    sx={{
-                      alignItems: "baseline",
-                      justifyContent: "space-between",
-                      mb: 1.5,
-                    }}
-                  >
-                    <Typography
-                      variant="subtitle1"
-                      component="h4"
-                      sx={{ fontWeight: 700, color: "text.brand" }}
+              <Stack spacing={3}>
+                {visibleGroups.map(({ category, items, total, compliantInGroup }) => (
+                  <Box component="section" key={category}>
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      sx={{
+                        alignItems: "baseline",
+                        justifyContent: "space-between",
+                        mb: 1.5,
+                      }}
                     >
-                      {category}
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                      {compliantInGroup} de {total} cumplen
-                    </Typography>
-                  </Stack>
-                  <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
-                    {items.map((result) => (
-                      <Stack
-                        component="li"
-                        key={result.id}
-                        direction="row"
-                        spacing={1.5}
-                        sx={(theme) => ({
-                          p: 1.5,
-                          borderRadius: 2,
-                          border: `1px solid ${theme.palette.divider}`,
-                          // Lo que no cumple resalta al recorrer la lista.
-                          backgroundColor: result.isCompliant
-                            ? "transparent"
-                            : alpha(theme.palette.error.main, 0.06),
-                        })}
+                      <Typography
+                        variant="subtitle1"
+                        component="h4"
+                        sx={{ fontWeight: 700, color: "text.brand" }}
                       >
-                        {result.isCompliant ? (
-                          <CheckCircleIcon color="success" aria-hidden />
-                        ) : (
-                          <CancelIcon color="error" aria-hidden />
-                        )}
-                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                          <Stack
-                            direction="row"
-                            spacing={1}
-                            useFlexGap
-                            sx={{
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              flexWrap: "wrap",
-                            }}
-                          >
-                            <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
-                              {result.area}
-                            </Typography>
-                            <StatusChip
-                              size="small"
-                              tone={result.isCompliant ? "success" : "error"}
-                              label={result.isCompliant ? "C - Cumple" : "NC - No cumple"}
-                            />
-                          </Stack>
-                          <Typography variant="body2" sx={{ mt: 0.5, color: "text.secondary" }}>
-                            {result.description}
-                          </Typography>
-                          {result.comments && (
-                            <Box
+                        {category}
+                      </Typography>
+                      <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                        {compliantInGroup} de {total} cumplen
+                      </Typography>
+                    </Stack>
+                    <Stack component="ul" spacing={1.5} sx={{ listStyle: "none", m: 0, p: 0 }}>
+                      {items.map((result) => (
+                        <Stack
+                          component="li"
+                          key={result.id}
+                          direction="row"
+                          spacing={1.5}
+                          sx={(theme) => ({
+                            p: 1.5,
+                            borderRadius: 2,
+                            border: `1px solid ${theme.palette.divider}`,
+                            // Lo que no cumple resalta al recorrer la lista.
+                            backgroundColor: result.isCompliant
+                              ? "transparent"
+                              : alpha(theme.palette.error.main, 0.06),
+                          })}
+                        >
+                          {result.isCompliant ? (
+                            <CheckCircleIcon color="success" aria-hidden />
+                          ) : (
+                            <CancelIcon color="error" aria-hidden />
+                          )}
+                          <Box sx={{ minWidth: 0, flex: 1 }}>
+                            <Stack
+                              direction="row"
+                              spacing={1}
+                              useFlexGap
                               sx={{
-                                mt: 1,
-                                pl: 1.5,
-                                py: 0.5,
-                                borderLeft: 3,
-                                borderColor: result.isCompliant ? "divider" : "error.main",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                flexWrap: "wrap",
                               }}
                             >
-                              <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                                Comentarios
+                              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                                {result.area}
                               </Typography>
-                              <Typography
-                                variant="body2"
+                              <StatusChip
+                                size="small"
+                                tone={result.isCompliant ? "success" : "error"}
+                                label={result.isCompliant ? "C - Cumple" : "NC - No cumple"}
+                              />
+                            </Stack>
+                            <Typography variant="body2" sx={{ mt: 0.5, color: "text.secondary" }}>
+                              {result.description}
+                            </Typography>
+                            {result.comments && (
+                              <Box
                                 sx={{
-                                  whiteSpace: "pre-line",
-                                  overflowWrap: "anywhere",
+                                  mt: 1,
+                                  pl: 1.5,
+                                  py: 0.5,
+                                  borderLeft: 3,
+                                  borderColor: result.isCompliant ? "divider" : "error.main",
                                 }}
                               >
-                                {result.comments}
-                              </Typography>
-                            </Box>
-                          )}
-                        </Box>
-                      </Stack>
-                    ))}
-                  </Stack>
-                </Box>
-              ))}
-            </Stack>
-          )}
-        </DetailSection>
-      </Box>
+                                <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                                  Comentarios
+                                </Typography>
+                                <Typography
+                                  variant="body2"
+                                  sx={{
+                                    whiteSpace: "pre-line",
+                                    overflowWrap: "anywhere",
+                                  }}
+                                >
+                                  {result.comments}
+                                </Typography>
+                              </Box>
+                            )}
+                          </Box>
+                        </Stack>
+                      ))}
+                    </Stack>
+                  </Box>
+                ))}
+              </Stack>
+            )}
+          </DetailSection>
+        </Box>
 
-      {/* Datos: fijo bajo la barra superior (con 24 quedaba debajo de ella),
+        {/* Datos: fijo bajo la barra superior (con 24 quedaba debajo de ella),
           igual que en el detalle de un hallazgo. */}
-      <Box
-        sx={{
-          gridArea: "data",
-          minWidth: 0,
-          position: { md: "sticky" },
-          top: { md: 88 },
-        }}
-      >
-        <DetailSection title="Datos">
-          <DetailFieldList>
-            <DetailField label="Planta">{zone.manufacturingPlant.name}</DetailField>
-            <DetailField label="Zona">{zone.nameZone}</DetailField>
-            <DetailField label="Ubicación">{zone.nameLocation}</DetailField>
-            <DetailField label="Tipo">
-              {calendar.isAdditional ? "Adicional" : "Regular"}
-            </DetailField>
-            <DetailField label="Programado">
-              {stringToDateWithTime(calendar.scheduledAt)}
-            </DetailField>
-            <DetailField label="Inicio">
-              {gembaWalk.startedAt ? stringToDateWithTime(gembaWalk.startedAt) : "—"}
-            </DetailField>
-            <DetailField label="Fin">{stringToDateWithTime(gembaWalk.performedAt)}</DetailField>
-            <DetailField label="Duración">{formatDuration(gembaWalk.durationSeconds)}</DetailField>
-            <DetailField label="Observador">{gembaWalk.createdBy?.name || "—"}</DetailField>
-          </DetailFieldList>
-        </DetailSection>
+        <Box
+          sx={{
+            gridArea: "data",
+            minWidth: 0,
+            position: { md: "sticky" },
+            top: { md: 88 },
+          }}
+        >
+          <DetailSection title="Datos">
+            <DetailFieldList>
+              <DetailField label="Planta">{zone.manufacturingPlant.name}</DetailField>
+              <DetailField label="Zona">{zone.nameZone}</DetailField>
+              <DetailField label="Ubicación">{zone.nameLocation}</DetailField>
+              <DetailField label="Tipo">
+                {calendar.isAdditional ? "Adicional" : "Regular"}
+              </DetailField>
+              <DetailField label="Programado">
+                {stringToDateWithTime(calendar.scheduledAt)}
+              </DetailField>
+              <DetailField label="Inicio">
+                {gembaWalk.startedAt ? stringToDateWithTime(gembaWalk.startedAt) : "—"}
+              </DetailField>
+              <DetailField label="Fin">{stringToDateWithTime(gembaWalk.performedAt)}</DetailField>
+              <DetailField label="Duración">
+                {formatDuration(gembaWalk.durationSeconds)}
+              </DetailField>
+              <DetailField label="Observador">{gembaWalk.createdBy?.name || "—"}</DetailField>
+            </DetailFieldList>
+          </DetailSection>
+        </Box>
       </Box>
-    </Box>
+    </BoneSkeleton>
   );
 };
 

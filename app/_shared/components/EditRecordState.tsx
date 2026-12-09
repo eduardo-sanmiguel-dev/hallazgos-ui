@@ -8,7 +8,7 @@ import SearchOffIcon from "@mui/icons-material/SearchOff";
 import type { EditRecordStatus } from "@hooks/useEditRecord";
 import EmptyState from "./EmptyState";
 import ErrorState from "./ErrorState";
-import FormContainer from "./FormContainer";
+import FormContainer, { type FormBones } from "./FormContainer";
 import PageHeader from "./PageHeader";
 import { FormSkeleton } from "./Skeletons";
 
@@ -21,6 +21,9 @@ interface EditRecordStateProps {
   notFoundTitle: string;
   // Lista a la que se regresa ("/processes").
   listHref: string;
+  // Esqueleto a la medida del formulario (BoneSkeleton); sin él, uno
+  // genérico.
+  bones?: FormBones;
 }
 
 // Lo que se ve en lugar del formulario de edición mientras el registro no
@@ -31,10 +34,14 @@ export default function EditRecordState({
   title,
   notFoundTitle,
   listHref,
+  bones,
 }: EditRecordStateProps) {
   const router = useRouter();
 
-  if (status === "loading") return <FormSkeleton sections={1} />;
+  if (status === "loading") {
+    if (!bones) return <FormSkeleton sections={1} />;
+    return <FormContainer bones={bones} loading />;
+  }
 
   const back = (
     <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => router.push(listHref)}>

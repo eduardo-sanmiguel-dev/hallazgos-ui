@@ -22,8 +22,12 @@ import FormContainer from "@shared/components/FormContainer";
 import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
+import formBones from "./zones-form.bones.json";
 
 const LIST_HREF = "/zones";
+
+// Esqueleto de la edición, medido de esta pantalla (pnpm bones).
+const BONES = { name: "zones-form", data: formBones };
 
 const ZonesFormPage = () => {
   const [form, setForm] = useState({
@@ -98,6 +102,7 @@ const ZonesFormPage = () => {
   if (isEditRecordPending(record.status)) {
     return (
       <EditRecordState
+        bones={BONES}
         status={record.status}
         onRetry={record.retry}
         title={title}
@@ -108,7 +113,7 @@ const ZonesFormPage = () => {
   }
 
   return (
-    <FormContainer>
+    <FormContainer bones={BONES}>
       <PageHeader title={title} breadcrumbs onNavigate={leave.go} />
       <FormSection
         title="Datos del lugar"
