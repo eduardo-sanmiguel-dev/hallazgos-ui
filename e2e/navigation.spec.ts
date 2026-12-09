@@ -188,6 +188,17 @@ test.describe("Entrada de cada pantalla", () => {
     );
 
   test("el título y las tarjetas entran al cambiar de pantalla", async ({ page }) => {
+    // La lista se retiene mientras se mide: entran juntos los filtros y el
+    // esqueleto de la lista, escalonados. Antes dependía de la API: si la
+    // lista llegaba pronto, el esqueleto ya no estaba (getAnimations solo ve
+    // elementos en la página) y la tabla, montada tarde, entra sin espera
+    // (su turno ya pasó), así que todas las animaciones vistas tenían 0 ms.
+    let releaseList = () => {};
+    const listHeld = new Promise<void>((resolve) => (releaseList = resolve));
+    await page.route("**/api/v1/evidences?*", async (route) => {
+      await listHeld;
+      await route.fallback();
+    });
     await page.goto("/dashboard");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await page
@@ -214,6 +225,9 @@ test.describe("Entrada de cada pantalla", () => {
     expect(animations.filter(({ name }) => name === "pageTitleCharRise")).toHaveLength(
       "Hallazgos".length,
     );
+
+    releaseList();
+    await expect(page.getByRole("table")).toBeVisible();
   });
 
   test("con 'reducir movimiento' las tarjetas aparecen sin animación", async ({ page }) => {

@@ -43,6 +43,18 @@ test.describe("Verificación de sesión con cortes de red", () => {
     expect(calls.count).toBe(3);
   });
 
+  test("es una petición simple: sin cabeceras que exijan preflight OPTIONS", async ({ page }) => {
+    // Content-Type o traceparent obligarían a un OPTIONS previo (otra conexión
+    // sin cookies) en la ruta crítica de toda primera carga.
+    const sessionRequest = page.waitForRequest(SESSION);
+
+    await page.goto("/hallazgos");
+
+    const headers = await (await sessionRequest).allHeaders();
+    expect(headers["content-type"]).toBeUndefined();
+    expect(headers["traceparent"]).toBeUndefined();
+  });
+
   test("una respuesta del servidor (500) no se reintenta", async ({ page }) => {
     let calls = 0;
     await page.route(SESSION, (route) => {

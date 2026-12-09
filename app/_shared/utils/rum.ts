@@ -71,6 +71,19 @@ const LOCAL_HOSTNAME =
  */
 export const isLocalHostname = (hostname: string) => LOCAL_HOSTNAME.test(hostname);
 
+/** Verificación de sesión con la que arranca cada página (sessionLoader). */
+export const SESSION_CHECK_PATH = "/users/get-information-current-user";
+
+/**
+ * Llamadas a la API que llevan `traceparent` (enlace con la traza del
+ * servidor). La verificación de sesión no: esa cabecera obliga al navegador
+ * a un preflight OPTIONS, que viaja sin cookies por otra conexión, y ninguna
+ * página pinta hasta que la sesión responde. RUM: ~300 ms de mediana (hasta
+ * 1 s) antes de la petición real en cada primera carga.
+ */
+export const isTracedApiUrl = (url: string, apiOrigin: string) =>
+  url.startsWith(apiOrigin) && !url.split(/[?#]/)[0].endsWith(SESSION_CHECK_PATH);
+
 /**
  * `beforeSend` del RUM: quita los tokens de las URLs de todo evento, y los
  * trazos de una firma no son interacciones: se descartan para que no marquen

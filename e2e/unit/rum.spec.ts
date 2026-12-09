@@ -7,7 +7,9 @@ import {
   hasSensitiveQuery,
   isBotNavigator,
   isLocalHostname,
+  isTracedApiUrl,
   redactUrl,
+  SESSION_CHECK_PATH,
   shouldSendRumEvent,
 } from "../../app/_shared/utils/rum";
 
@@ -328,5 +330,34 @@ describe("RUM: nada de máquinas locales", () => {
     ]) {
       expect(isLocalHostname(hostname), hostname).toBe(false);
     }
+  });
+});
+
+describe("RUM: qué llamadas llevan traceparent", () => {
+  const API = "https://api.comportarte.com";
+
+  test("las llamadas a la API se enlazan con su traza", () => {
+    for (const url of [
+      `${API}/api/v1/evidences?page=1&limit=10`,
+      `${API}/api/v1/epps`,
+      `${API}/api/v1/users/12`,
+    ]) {
+      expect(isTracedApiUrl(url, API), url).toBe(true);
+    }
+  });
+
+  test("la verificación de sesión no: así no exige preflight OPTIONS", () => {
+    for (const url of [
+      `${API}/api/v1${SESSION_CHECK_PATH}`,
+      `${API}/api/v1${SESSION_CHECK_PATH}?x=1`,
+      `${API}/api/v1${SESSION_CHECK_PATH}#a`,
+    ]) {
+      expect(isTracedApiUrl(url, API), url).toBe(false);
+    }
+  });
+
+  test("ni lo que no es de la API", () => {
+    expect(isTracedApiUrl("https://logs.comportarte.com/rum", API)).toBe(false);
+    expect(isTracedApiUrl("https://comportarte.com/assets/index.js", API)).toBe(false);
   });
 });

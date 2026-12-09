@@ -4,6 +4,7 @@ import { NO_EVIDENCE_PERMISSIONS, useUserSessionStore } from "@store";
 import { getQueryClient } from "@shared/libs/queryClient";
 import { canonicalPath, loginPathFor, safeNextPath } from "@shared/utils/nextPath";
 import { networkRetryDelay, retryNetworkErrors } from "@shared/utils/networkRetry";
+import { SESSION_CHECK_PATH } from "@shared/utils/rum";
 
 // Se abren sin sesión: páginas legales y el enlace de baja con token de los
 // correos anteriores. Sin token (correos actuales) la baja pide iniciar sesión.
@@ -19,12 +20,11 @@ export async function sessionLoader({ request }: LoaderFunctionArgs) {
   if (canonical) return redirect(canonical);
   if (isPublic(url)) return null;
   const apiUrl = import.meta.env.VITE_API_URL;
-  const headers = { "Content-Type": "application/json" };
   const token = url.searchParams.get("token");
   if (url.pathname === "/" && token) {
     const response = await fetch(`${apiUrl}/auth/check-token-restore-password`, {
       method: "POST",
-      headers,
+      headers: { "Content-Type": "application/json" },
       credentials: "include",
       signal: request.signal,
       body: JSON.stringify({ token }),
@@ -41,8 +41,10 @@ export async function sessionLoader({ request }: LoaderFunctionArgs) {
     retry: retryNetworkErrors,
     retryDelay: networkRetryDelay,
     queryFn: async () => {
-      const response = await fetch(`${apiUrl}/users/get-information-current-user`, {
-        headers,
+      // Petición "simple" (sin cabeceras propias ni Content-Type, que un GET
+      // no necesita): así el navegador no hace un preflight OPTIONS antes, en
+      // la ruta crítica de toda primera carga (ver isTracedApiUrl).
+      const response = await fetch(`${apiUrl}${SESSION_CHECK_PATH}`, {
         credentials: "include",
         signal: AbortSignal.timeout(30_000),
       });

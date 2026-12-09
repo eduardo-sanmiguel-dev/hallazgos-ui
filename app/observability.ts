@@ -13,6 +13,7 @@ import {
   hasSensitiveQuery,
   isBotNavigator,
   isLocalHostname,
+  isTracedApiUrl,
   shouldSendRumEvent,
 } from "@shared/utils/rum";
 import { listenInstallPrompt } from "@shared/utils/installPrompt";
@@ -70,11 +71,12 @@ if (
       trackResources: true,
       trackLongTasks: true,
       beforeSend: shouldSendRumEvent,
-      // Enlaza cada llamada a la API con su traza del servidor.
+      // Enlaza cada llamada a la API con su traza del servidor (salvo la
+      // verificación de sesión: ver isTracedApiUrl).
       ...(apiOrigin && {
         allowedTracingUrls: [
           {
-            match: (url: string) => url.startsWith(apiOrigin),
+            match: (url: string) => isTracedApiUrl(url, apiOrigin),
             propagatorTypes: ["tracecontext"],
           },
         ],
