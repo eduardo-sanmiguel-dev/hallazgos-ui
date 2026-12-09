@@ -1,5 +1,5 @@
 import { expect, test } from "./support/fixtures";
-import { trackPageErrors } from "./support/ui";
+import { trackPageErrors, waitForPageEnter } from "./support/ui";
 
 // Formularios de Configuración con el diseño de Hallazgos, Gemba Walk e
 // Inspección de extintores: secciones con título (regiones con nombre) y
@@ -54,6 +54,7 @@ test.describe("Diseño de los formularios de Configuración", () => {
         await expect(page.getByRole("region", { name, exact: true })).toBeVisible();
       }
 
+      await waitForPageEnter(page);
       // La pantalla mide 1440 px: sin el máximo, la sección ocuparía todo
       // el ancho del contenido.
       const box = (await page

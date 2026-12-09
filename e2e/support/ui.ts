@@ -1,5 +1,26 @@
 import { expect, type Page } from "@playwright/test";
 
+import { PAGE_ENTER_ANIMATION_ID, TITLE_CHAR_ANIMATION } from "../../app/_shared/utils/pageEnter";
+
+/**
+ * Espera a que la pantalla termine de entrar (tarjetas escalonadas y letras
+ * del título, ver pageEnter.ts): antes de medir posiciones o tamaños, que
+ * cambian mientras las tarjetas suben y crecen.
+ */
+export const waitForPageEnter = async (page: Page) => {
+  await page.waitForFunction(
+    ({ id, name }) =>
+      !document
+        .getAnimations()
+        .some(
+          (animation) =>
+            animation.playState === "running" &&
+            (animation.id === id || (animation as CSSAnimation).animationName === name),
+        ),
+    { id: PAGE_ENTER_ANIMATION_ID, name: TITLE_CHAR_ANIMATION },
+  );
+};
+
 /**
  * Despliega la barra "Filtros" (inicia cerrada). Sin barra visible (p. ej. en
  * un formulario o detrás de un diálogo) no hace nada.

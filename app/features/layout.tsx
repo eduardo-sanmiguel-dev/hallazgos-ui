@@ -24,6 +24,7 @@ import HeaderUserMenu from "@shared/components/HeaderUserMenu";
 import Copyright from "@shared/components/Copyright";
 import ThemeSelector from "@shared/components/ThemeSelector";
 import RouteAccessGuard from "@shared/components/RouteAccessGuard";
+import PageEnter from "@shared/components/PageEnter";
 import MobileBottomNav from "@shared/components/MobileBottomNav";
 import ScrollTopButton from "@shared/components/ScrollTopButton";
 import SessionEndedDialog from "@shared/components/SessionEndedDialog";
@@ -354,9 +355,9 @@ export default function MainLayout({ children }: { children: ReactNode }) {
               flexDirection: "column",
             }}
           >
-            <Box sx={{ flexGrow: 1 }}>
+            <PageEnter>
               <RouteAccessGuard>{children}</RouteAccessGuard>
-            </Box>
+            </PageEnter>
             <Copyright />
           </Container>
           <MobileBottomNav />

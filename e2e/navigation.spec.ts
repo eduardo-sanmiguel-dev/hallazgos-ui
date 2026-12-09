@@ -174,3 +174,61 @@ test.describe("Menú: magnificación del riel", () => {
     expect(await iconWidths(page)).toEqual(before);
   });
 });
+
+test.describe("Entrada de cada pantalla", () => {
+  // Al navegar por el menú, el título sube letra por letra y las tarjetas
+  // entran escalonadas; con "reducir movimiento", aparecen sin animación.
+  const enterAnimations = (page: Page) =>
+    page.evaluate(() =>
+      document.getAnimations().map((animation) => ({
+        id: animation.id,
+        name: (animation as CSSAnimation).animationName ?? "",
+        delay: Number(animation.effect?.getTiming().delay ?? 0),
+      })),
+    );
+
+  test("el título y las tarjetas entran al cambiar de pantalla", async ({ page }) => {
+    await page.goto("/dashboard");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page
+      .getByRole("navigation", { name: "Menú principal" })
+      .getByRole("button", { name: "Hallazgos", exact: true })
+      .click();
+    // El lector de pantalla oye el título completo, no letra por letra.
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Hallazgos", exact: true }),
+    ).toBeVisible();
+
+    await expect
+      .poll(
+        async () => (await enterAnimations(page)).filter(({ id }) => id === "page-enter").length,
+      )
+      .toBeGreaterThan(1);
+    const animations = await enterAnimations(page);
+    const cards = animations.filter(({ id }) => id === "page-enter");
+    // Escalonadas: cada tarjeta empieza después que la anterior.
+    expect(cards.map(({ delay }) => delay)).toEqual(
+      [...cards.map(({ delay }) => delay)].sort((a, b) => a - b),
+    );
+    expect(new Set(cards.map(({ delay }) => delay)).size).toBeGreaterThan(1);
+    expect(animations.filter(({ name }) => name === "pageTitleCharRise")).toHaveLength(
+      "Hallazgos".length,
+    );
+  });
+
+  test("con 'reducir movimiento' las tarjetas aparecen sin animación", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/dashboard");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page
+      .getByRole("navigation", { name: "Menú principal" })
+      .getByRole("button", { name: "Hallazgos", exact: true })
+      .click();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Hallazgos", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("region", { name: "Filtros" })).toBeVisible();
+    await page.waitForTimeout(300);
+    expect((await enterAnimations(page)).filter(({ id }) => id === "page-enter")).toEqual([]);
+  });
+});

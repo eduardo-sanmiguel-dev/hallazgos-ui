@@ -1,4 +1,5 @@
 import { expect, test } from "./support/fixtures";
+import { waitForPageEnter } from "./support/ui";
 
 // Base común de UX (Fase 2 de docs/ux-auditoria.md) en un celular táctil:
 // tarjetas en vez de tabla, áreas táctiles y contraste del verde de marca.
@@ -31,9 +32,13 @@ test.describe("Celular", () => {
     await page.goto("/users");
     const create = page.getByRole("button", { name: "Crear" });
     await expect(create).toBeVisible();
+    await waitForPageEnter(page);
     expect((await create.boundingBox())!.height).toBeGreaterThanOrEqual(48);
 
     const edit = page.getByRole("button", { name: "Editar" }).first();
+    // La tabla puede entrar después que la acción de alta.
+    await expect(edit).toBeVisible();
+    await waitForPageEnter(page);
     expect((await edit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     const menu = page.getByRole("button", { name: "Abrir menú" });
@@ -48,6 +53,7 @@ test.describe("Celular", () => {
     await page.goto("/gemba-walk/calendar/form");
     const toolbar = page.locator(".fc-toolbar .fc-button");
     await expect(toolbar.first()).toBeVisible();
+    await waitForPageEnter(page);
     for (const box of await toolbar.evaluateAll((buttons) =>
       buttons.map((b) => b.getBoundingClientRect().height),
     )) {
@@ -59,6 +65,7 @@ test.describe("Celular", () => {
     for (const name of ["Crear hallazgo", "Cancelar"]) {
       const button = page.getByRole("button", { name, exact: true });
       await button.scrollIntoViewIfNeeded();
+      await waitForPageEnter(page);
       expect((await button.boundingBox())!.height, name).toBeGreaterThanOrEqual(48);
     }
   });

@@ -3,6 +3,14 @@ import { ReactNode } from "react";
 import { Box } from "@mui/material";
 import { Typography } from "@mui/material";
 
+import {
+  ENTER_EASING,
+  splitTitle,
+  TITLE_CHAR_ANIMATION,
+  TITLE_CHAR_DURATION_MS,
+  titleCharStep,
+} from "@shared/utils/pageEnter";
+
 import { TOUCH_MEDIA } from "../../theme";
 import PageBreadcrumbs from "./PageBreadcrumbs";
 
@@ -16,6 +24,98 @@ interface PageHeaderProps {
   breadcrumbs?: boolean;
   // Navegación de las migas (p. ej. confirmar antes de salir).
   onNavigate?: (href: string) => void;
+}
+
+// Solo para lectores de pantalla.
+const visuallyHidden = {
+  border: 0,
+  clip: "rect(0 0 0 0)",
+  height: "1px",
+  margin: "-1px",
+  overflow: "hidden",
+  padding: 0,
+  position: "absolute",
+  whiteSpace: "nowrap",
+  width: "1px",
+} as const;
+
+// Título que sube letra por letra al entrar a la pantalla. Cada palabra
+// recorta sus letras (suben desde abajo de la línea) y no se corta al
+// saltar de renglón. Los lectores de pantalla leen el título completo, no
+// las letras sueltas.
+function AnimatedTitle({ title }: { title: string }) {
+  const words = splitTitle(title);
+  const step = titleCharStep(words.reduce((total, word) => total + word.length, 0));
+  // Posición en el título de la primera letra de cada palabra.
+  const wordStarts = words.map((_, wordIndex) =>
+    words.slice(0, wordIndex).reduce((total, word) => total + word.length, 0),
+  );
+  return (
+    <>
+      <Box component="span" sx={visuallyHidden}>
+        {title}
+      </Box>
+      <span aria-hidden>
+        {words.map((word, wordIndex) => (
+          <AnimatedWord
+            key={wordIndex}
+            word={word}
+            leadingSpace={wordIndex > 0}
+            firstIndex={wordStarts[wordIndex]}
+            step={step}
+          />
+        ))}
+      </span>
+    </>
+  );
+}
+
+function AnimatedWord({
+  word,
+  leadingSpace,
+  firstIndex,
+  step,
+}: {
+  word: string[];
+  leadingSpace: boolean;
+  firstIndex: number;
+  step: number;
+}) {
+  return (
+    <>
+      {leadingSpace && " "}
+      <Box
+        component="span"
+        sx={{
+          [`@keyframes ${TITLE_CHAR_ANIMATION}`]: {
+            from: { opacity: 0, transform: "translateY(115%) rotate(6deg)" },
+          },
+          display: "inline-block",
+          whiteSpace: "nowrap",
+          overflow: "clip",
+          // Sin recortar los trazos que bajan de la línea (g, j, p, y).
+          pb: "0.12em",
+          mb: "-0.12em",
+          verticalAlign: "bottom",
+        }}
+      >
+        {word.map((char, charIndex) => (
+          <Box
+            key={charIndex}
+            component="span"
+            sx={{
+              display: "inline-block",
+              transformOrigin: "0 100%",
+              animation: `${TITLE_CHAR_ANIMATION} ${TITLE_CHAR_DURATION_MS}ms ${ENTER_EASING} both`,
+              animationDelay: `${Math.round((firstIndex + charIndex) * step)}ms`,
+            }}
+          >
+            {char}
+          </Box>
+        ))}
+      </Box>
+    </>
+  );
 }
 
 // Encabezado de página: título principal (h1) y acciones.
@@ -50,7 +150,7 @@ export default function PageHeader({
             lineHeight: 1.2,
           }}
         >
-          {title}
+          <AnimatedTitle title={title} />
         </Typography>
         {description && (
           <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>

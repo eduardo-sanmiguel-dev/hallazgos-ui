@@ -2,7 +2,12 @@ import type { Page } from "@playwright/test";
 
 import { mockGet } from "./support/api";
 import { expect, test } from "./support/fixtures";
-import { countViewTransitions, trackPageErrors, viewTransitions } from "./support/ui";
+import {
+  countViewTransitions,
+  trackPageErrors,
+  viewTransitions,
+  waitForPageEnter,
+} from "./support/ui";
 
 // Análisis de datos EPP: solo administradores; sin precios capturados en la
 // planta no se muestra nada de gasto; el periodo lo elige el usuario (la API
@@ -572,6 +577,7 @@ test.describe("Análisis de datos EPP: al entrar y estado de la pantalla", () =>
 
     test("indicadores de dos en dos y nada se desplaza de lado", async ({ page }) => {
       await openAnalysis(page, true);
+      await waitForPageEnter(page);
       const first = await kpi(page, "Gasto").boundingBox();
       const second = await kpi(page, "Unidades entregadas").boundingBox();
       expect(Math.round(first!.y)).toBe(Math.round(second!.y));
