@@ -11,6 +11,9 @@ PM2_NAME="ui-comp"
 ASSETS_DIR="${UI_ASSETS_DIR:-/var/www/comportarte-ui}"
 # Días que se conservan assets de versiones anteriores (pestañas abiertas).
 ASSETS_KEEP_DAYS="${UI_ASSETS_KEEP_DAYS:-30}"
+# Releases que se conservan para rollback. Cada uno trae su node_modules
+# (~760 MB); sin poda llenaron 44 GB en un mes.
+RELEASES_KEEP="${UI_RELEASES_KEEP:-5}"
 RELEASE=""
 METADATA=""
 SWITCHED=0
@@ -59,6 +62,21 @@ publish_assets() {
   done
   find "$dest" -type f -mtime +"$ASSETS_KEEP_DAYS" -delete
   echo "Assets publicados en $dest"
+}
+
+# Borra los releases más viejos y deja los RELEASES_KEEP más recientes (los
+# nombres empiezan con la fecha UTC, así que el orden alfabético es el
+# cronológico). Nunca borra el release activo ni el que se pasa como $1.
+prune_releases() {
+  local keep_also="$1" active="" dir name
+  [[ "$RELEASES_KEEP" =~ ^[0-9]+$ ]] && [ "$RELEASES_KEEP" -ge 2 ] || { echo "Aviso: UI_RELEASES_KEEP inválido; no se podan releases."; return 0; }
+  [ -f "$STATE_DIR/ui-current-release" ] && active=$(cat "$STATE_DIR/ui-current-release")
+  while IFS= read -r name; do
+    dir="$RELEASES_DIR/$name"
+    [ "$dir" = "$active" ] || [ "$dir" = "$keep_also" ] && continue
+    rm -rf -- "$dir" "$STATE_DIR/ui-release-metadata/$name"
+    echo "Release eliminado: $name"
+  done < <(find "$RELEASES_DIR" -mindepth 1 -maxdepth 1 -type d -name '20[0-9][0-9][01][0-9][0-3][0-9]-*' -printf '%f\n' | sort | head -n -"$RELEASES_KEEP")
 }
 
 restore_previous() {
@@ -180,6 +198,7 @@ main() {
   printf '%s\n' "$RELEASE" > "$STATE_DIR/ui-current-release.tmp"
   mv "$STATE_DIR/ui-current-release.tmp" "$STATE_DIR/ui-current-release"
   SWITCHED=0
+  prune_releases "$RELEASE" || echo "Aviso: no se pudieron podar releases viejos."
   echo "Deploy OK: $commit | versión $version | $PUBLIC_UI_URL | log $log"
 }
 

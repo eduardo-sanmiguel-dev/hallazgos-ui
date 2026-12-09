@@ -319,6 +319,133 @@ test.describe("Análisis de datos EPP", () => {
     );
   });
 
+  test.describe("dígitos en rotación de los indicadores", () => {
+    // Transiciones de las columnas de dígitos (::before) de "Unidades
+    // entregadas", desde la primera carga.
+    const trackRolls = (page: Page) =>
+      page.addInitScript(() => {
+        const w = window as unknown as { __rolls: string[] };
+        const v = window as unknown as { __rolls: string[]; __rollsWhileEntering: number };
+        v.__rollsWhileEntering = 0;
+        w.__rolls = [];
+        document.addEventListener("transitionrun", (event) => {
+          const target = event.target as Element;
+          if (
+            target.closest?.("[data-rolling-value]") &&
+            target.closest(".MuiPaper-root")?.textContent?.includes("Unidades entregadas")
+          ) {
+            // Gira mientras su tarjeta (u otra que la contiene) sigue entrando.
+            const entering = (target.closest(".MuiPaper-root")?.getAnimations() ?? []).some(
+              (animation) => animation.id === "page-enter" && animation.playState === "running",
+            );
+            if (entering) v.__rollsWhileEntering++;
+            w.__rolls.push(`${target.getAttribute("data-digit")}${event.pseudoElement}`);
+          }
+        });
+      });
+    const rolls = (page: Page) =>
+      page.evaluate(() => (window as unknown as { __rolls: string[] }).__rolls);
+
+    // Mes anterior: 12 unidades en lugar de 10.
+    const changePeriod = async (page: Page) => {
+      const data = biData(true);
+      data.kpis.actual = { ...data.kpis.actual, unidades: 12 };
+      await mockGet(page, "/dashboard/business-intelligence/epp", data);
+      await page.getByRole("combobox", { name: "Periodo" }).click();
+      await page.getByRole("option", { name: "Mes anterior" }).click();
+    };
+
+    test("giran al cargar y, al cambiar el periodo, solo los dígitos que cambian", async ({
+      page,
+    }) => {
+      await trackRolls(page);
+      await openAnalysis(page, true);
+      const units = kpi(page, "Unidades entregadas");
+      await expect(units.locator("p:has([data-rolling-value])")).toHaveText("10");
+      // Al cargar, cada dígito gira desde 0 (el 0 de las unidades ya está).
+      await expect.poll(() => rolls(page)).toEqual(["1::before"]);
+
+      await changePeriod(page);
+      await expect(units.locator("p:has([data-rolling-value])")).toHaveText("12");
+      // Solo las unidades (0 → 2); las decenas siguen en 1.
+      await expect.poll(() => rolls(page)).toEqual(["1::before", "2::before"]);
+      // Las columnas quedan en el valor final y no forman parte del texto:
+      // el lector de pantalla lee "12" una vez.
+      await expect(units.locator("[data-digit]")).toHaveCount(2);
+      expect(
+        await units
+          .locator("[data-digit]")
+          .evaluateAll((digits) => digits.map((digit) => digit.getAttribute("data-digit"))),
+      ).toEqual(["1", "2"]);
+      await expect(units.locator("[data-rolling-value]")).toHaveAttribute("aria-hidden", "true");
+      // Al terminar de girar, cada columna queda en su dígito (renglones de
+      // la altura del dígito).
+      const settledAt = (digit: string) =>
+        units.locator(`[data-digit="${digit}"]`).evaluate((element) => {
+          const { m42 } = new DOMMatrix(getComputedStyle(element, "::before").transform);
+          return Math.round(m42 / element.getBoundingClientRect().height);
+        });
+      await expect.poll(() => settledAt("1")).toBe(-1);
+      await expect.poll(() => settledAt("2")).toBe(-2);
+    });
+
+    test("al entrar por el menú esperan a que la tarjeta termine de entrar", async ({ page }) => {
+      await trackRolls(page);
+      await mockGet(page, "/dashboard/business-intelligence/epp", biData(true));
+      await page.goto("/dashboard");
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page
+        .getByRole("navigation", { name: "Menú principal" })
+        // Se llama por su tooltip; la primera es la sección EPP (entregas), la
+        // segunda, Análisis de datos → EPP.
+        .getByRole("button", { name: "Equipos de protección personal", exact: true })
+        .last()
+        .click();
+      await expect(page).toHaveURL(/\/business-intelligence\/epp$/);
+
+      // Mientras la tarjeta entra, el 1 espera en 0 (sin girar).
+      const units = kpi(page, "Unidades entregadas");
+      await expect
+        .poll(
+          () =>
+            units.evaluate((card) => {
+              const digit = card.querySelector('[data-digit="1"]');
+              const entering = card
+                .getAnimations()
+                .some((a) => a.id === "page-enter" && a.playState === "running");
+              const { m42 } = new DOMMatrix(
+                digit ? getComputedStyle(digit, "::before").transform : "none",
+              );
+              return digit !== null && entering && m42 === 0;
+            }),
+          { intervals: [16] },
+        )
+        .toBe(true);
+      expect(await rolls(page)).toEqual([]);
+
+      // Al terminar la entrada, gira; nunca mientras la tarjeta se movía.
+      await expect.poll(() => rolls(page)).toEqual(["1::before"]);
+      expect(
+        await page.evaluate(
+          () => (window as unknown as { __rollsWhileEntering: number }).__rollsWhileEntering,
+        ),
+      ).toBe(0);
+    });
+
+    test("con 'reducir movimiento' ni carga ni cambia girando", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await trackRolls(page);
+      await openAnalysis(page, true);
+      const units = kpi(page, "Unidades entregadas");
+      await expect(units.locator("p:has([data-rolling-value])")).toHaveText("10");
+
+      await changePeriod(page);
+      await expect(units.locator("p:has([data-rolling-value])")).toHaveText("12");
+      await expect(units.locator('[data-digit="2"]')).toBeVisible();
+      expect(await rolls(page)).toEqual([]);
+    });
+  });
+
   test("el periodo elegido se envía a la API", async ({ page }) => {
     const periods: string[] = [];
     page.on("request", (request) => {
