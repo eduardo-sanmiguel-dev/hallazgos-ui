@@ -95,23 +95,45 @@ const opensKeyboard = (element: Element | null) => {
 // Con el teclado abierto la barra se oculta: tapa el campo y deja poco
 // espacio. Se detecta por el foco en un campo de texto (abre el teclado en
 // celular) o porque el área visible se encogió.
+//
+// Al cerrarse, la barra no reaparece con un dedo (o botón) aún presionado:
+// tocar un botón al pie le pasa el foco en el pointerdown, y la barra que
+// volvía en ese instante quedaba bajo el dedo; el pointerup caía en ella
+// y el toque se perdía (sin click). Reaparece al soltar.
 function useKeyboardOpen() {
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
     const viewport = window.visualViewport;
+    let pressed = false;
 
     const update = () => {
       const shrunk = viewport ? window.innerHeight - viewport.height > 150 : false;
-      setIsOpen(opensKeyboard(document.activeElement) || shrunk);
+      const open = opensKeyboard(document.activeElement) || shrunk;
+      if (!open && pressed) return;
+      setIsOpen(open);
+    };
+    const press = () => {
+      pressed = true;
+    };
+    // Después del click que sigue al pointerup.
+    const release = () => {
+      pressed = false;
+      window.setTimeout(update);
     };
 
     document.addEventListener("focusin", update);
     document.addEventListener("focusout", update);
+    document.addEventListener("pointerdown", press, true);
+    document.addEventListener("pointerup", release, true);
+    document.addEventListener("pointercancel", release, true);
     viewport?.addEventListener("resize", update);
     return () => {
       document.removeEventListener("focusin", update);
       document.removeEventListener("focusout", update);
+      document.removeEventListener("pointerdown", press, true);
+      document.removeEventListener("pointerup", release, true);
+      document.removeEventListener("pointercancel", release, true);
       viewport?.removeEventListener("resize", update);
     };
   }, []);

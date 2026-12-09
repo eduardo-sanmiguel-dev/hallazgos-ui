@@ -187,9 +187,19 @@ const routeFixed = (page: Page, { apiPath, when, response }: BoneRoute, held?: P
     },
   );
 
+// "Ahora" del navegador en la captura y en la prueba. Algunas pantallas
+// cambian según la fecha (el calendario de Gemba Walk muestra "Evento
+// pasado" en lugar de sus acciones): con el reloj real, una fila de los
+// datos fijos pasaba a ser del pasado y el esqueleto dejaba de coincidir
+// sin que nada cambiara. Es el día de la captura vigente. El reloj arranca
+// ahí y corre normal: congelado (setFixedTime), los debounce que miden el
+// tiempo con Date.now nunca se cumplían.
+export const BONE_NOW = "2026-12-08T18:00:00.000Z";
+
 // Responde las lecturas de la pantalla; la principal, con `held`, hasta que
 // se resuelva (para ver el esqueleto mientras tanto).
 export const routeBoneTarget = async (page: Page, target: BoneTarget, held?: Promise<void>) => {
+  await page.clock.install({ time: BONE_NOW });
   for (const extra of target.extraRoutes ?? []) await routeFixed(page, extra);
   await routeFixed(page, target, held);
 };

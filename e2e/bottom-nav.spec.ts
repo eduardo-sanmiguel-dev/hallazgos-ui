@@ -155,6 +155,56 @@ test.describe("Navegación inferior en celular", () => {
     await expect(nav(page)).toBeVisible();
   });
 
+  test("al salir de un campo no reaparece bajo el dedo: el toque llega al botón", async ({
+    page,
+  }) => {
+    // Con el foco en un campo la barra se oculta. Tocar un botón al pie le
+    // pasa el foco en el pointerdown; si la barra volvía en ese instante, el
+    // pointerup caía en ella y el toque se perdía (e2e de EPP en celular,
+    // intermitentes con carga). Aquí la pausa entre bajar y soltar es fija.
+    await page.goto("/users");
+    await hideDevOverlays(page);
+    await openFilters(page);
+    const buttons = page.getByRole("button", { name: "Eliminar" });
+    await expect(buttons.first()).toBeVisible();
+
+    await page.getByRole("textbox").first().focus();
+    await expect(nav(page)).toBeHidden();
+    // Sin transiciones a medias (el panel de filtros que se abre): si no, lo
+    // medido se mueve antes de tocarlo.
+    await page.evaluate(() =>
+      Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => {}))),
+    );
+    // Un botón de más abajo, llevado a la franja que ocupa la barra.
+    const navTop = page.viewportSize()!.height - 65;
+    const tops = await buttons.evaluateAll((all) =>
+      all.map((button) => button.getBoundingClientRect().top),
+    );
+    const remove = buttons.nth(tops.findIndex((top) => top > navTop + 10));
+    await remove.evaluate((button, y) => {
+      const main = button.closest("main")!;
+      main.scrollBy(0, button.getBoundingClientRect().top - y);
+    }, navTop + 10);
+    const box = (await remove.boundingBox())!;
+    expect(box.y).toBeGreaterThan(navTop);
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    // Lo que hay en el punto del toque es el botón (la barra está oculta).
+    expect(
+      await remove.evaluate(
+        (button, [px, py]) => button.contains(document.elementFromPoint(px, py)),
+        [x, y],
+      ),
+    ).toBe(true);
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.waitForTimeout(300);
+    await expect(nav(page)).toBeHidden();
+    await page.mouse.up();
+
+    await expect(page.getByRole("dialog")).toBeVisible();
+  });
+
   test("un diálogo abierto queda por encima y la cubre", async ({ page }) => {
     await page.goto("/users");
     await hideDevOverlays(page);
