@@ -45,7 +45,15 @@ interface IAxiosWrapperProps {
 
 type RetryableConfig = InternalAxiosRequestConfig & {
   inProgressRetries?: number;
+  quiet?: boolean;
 };
+
+/**
+ * Consulta de fondo que no debe avisar si falla (p. ej. el conteo que
+ * acompaña un aviso de éxito): la pantalla decide qué hacer. La sesión
+ * vencida sí se avisa.
+ */
+export const QUIET = { quiet: true } as const;
 
 /** El error ya se mostró (interceptor): `handleErrorResponse` no repite. */
 const NOTIFIED = Symbol("notified");
@@ -164,6 +172,8 @@ const handleError = async (instance: AxiosInstance, error: AxiosError<ApiErrorBo
     markNotified(error);
     throw error;
   }
+
+  if (config?.quiet) throw error;
 
   if (parsed.kind === "inProgress" && config) {
     const retries = config.inProgressRetries ?? 0;

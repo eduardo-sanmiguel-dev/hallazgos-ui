@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import {
   useLocation,
   useNavigate,
+  useNavigation,
   useSearchParams as useRouterSearchParams,
 } from "react-router-dom";
 
@@ -37,6 +38,15 @@ export function useRouter() {
 
 export function usePathname() {
   return useLocation().pathname;
+}
+/**
+ * La pantalla que se está abriendo o, sin navegación en curso, la actual. Para
+ * marcar al instante la opción elegida en el menú (Doherty): antes se marcaba
+ * hasta que la pantalla nueva terminaba de cargar.
+ */
+export function useTargetPathname() {
+  const current = useLocation().pathname;
+  return useNavigation().location?.pathname ?? current;
 }
 export function useSearchParams() {
   return useRouterSearchParams()[0];

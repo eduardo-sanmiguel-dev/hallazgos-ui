@@ -23,6 +23,7 @@ import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./zones-form.bones.json";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const LIST_HREF = "/zones";
 
@@ -60,8 +61,10 @@ const ZonesFormPage = () => {
   const saveMutation = useMutation({
     mutationFn: (payload: Parameters<typeof ZonesService.create>[0]) =>
       idCurrent ? ZonesService.update(idCurrent, payload) : ZonesService.create(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(idCurrent ? "Lugar actualizado correctamente" : "Lugar creado correctamente");
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved(LIST_HREF, savedRecordIds(saved, idCurrent), idCurrent ? "updated" : "created");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error),

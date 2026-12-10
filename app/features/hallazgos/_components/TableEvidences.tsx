@@ -24,6 +24,10 @@ import { STATUS_CLOSED } from "@shared/constants";
 import EvidencePreview from "./EvidencePreview";
 import { canCrossfade, sharedElementTransition } from "@shared/utils/crossfade";
 import { evidenceSharedElements, findEvidenceItem } from "../_lib/sharedEvidence";
+import { useEmphasizeJustSaved } from "@hooks/useEmphasizeJustSaved";
+import { markJustSaved } from "@shared/utils/justSaved";
+import { useRouter } from "@shared/navigation";
+import { toast } from "sonner";
 import CloseEvidence from "./CloseEvidence";
 import StartProcessEvidence from "./StartProcessEvidence";
 import ReassignResponsiblesEvidence from "./ReassignResponsiblesEvidence";
@@ -38,6 +42,7 @@ import { DEADLINE_TONE } from "@shared/constants/semanticTones";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import {
   formatDayLabel,
+  getDeadline,
   getPriorityLabel,
   getRemainingDays,
   getResolutionDays,
@@ -97,6 +102,9 @@ const columns = [
   "Acciones",
 ];
 
+// Ruta de la lista: clave de lo recién guardado para ella (markJustSaved).
+const LIST_PATH = "/hallazgos";
+
 interface Props {
   rows: EvidenceRow[];
   getData: () => void;
@@ -137,6 +145,30 @@ export default function TableEvidences({
   // El detalle abierto vino de una tarjeta o fila con shared element: se
   // abre y cierra sin el Slide, y al cerrar vuelve a su tarjeta.
   const [sharedDetails, setSharedDetails] = useState(false);
+  const router = useRouter();
+  // Lo recién creado (al volver del formulario) o lo que cambió con una
+  // acción (iniciar, cerrar, reasignar, cancelar) se enfatiza al recargar la
+  // lista. Si con los filtros ya no aparece, se avisa (antes desaparecía sin
+  // más) y se ofrece verlo.
+  useEmphasizeJustSaved(
+    LIST_PATH,
+    rows.map((row) => row.id),
+    {
+      find: (id) => findEvidenceItem(Number(id)),
+      onMissing: ([id]) =>
+        toast.info(`El hallazgo #${id} ya no aparece con los filtros aplicados`, {
+          action: {
+            label: "Ver",
+            onClick: () => router.push(`${LIST_PATH}?evidenceId=${id}`),
+          },
+        }),
+    },
+  );
+  /** Recarga la lista tras una acción sobre el hallazgo `id`. */
+  const refreshAfterAction = (id: number) => {
+    markJustSaved(LIST_PATH, id, "updated");
+    getData();
+  };
 
   /** Abre el detalle; con `origin` (algo dentro de la tarjeta o fila) viaja desde ahí. */
   const openDetails = (row: EvidenceRow, origin?: Element | null) => {
@@ -185,9 +217,9 @@ export default function TableEvidences({
 
   const removeMutation = useMutation({
     mutationFn: (id: number) => EvidencesService.remove(id),
-    onSuccess: () => {
+    onSuccess: (_, id) => {
       notify("Hallazgo eliminado correctamente", true);
-      getData();
+      refreshAfterAction(id);
     },
   });
 
@@ -225,7 +257,7 @@ export default function TableEvidences({
           isOpen={!!idRow}
           handleClose={(refresh) => {
             if (refresh) {
-              getData();
+              refreshAfterAction(idRow);
             }
             setIdRow(0);
             setEvidenceCurrent(null);
@@ -241,8 +273,8 @@ export default function TableEvidences({
               if (evidenceCurrent?.id === openEvidenceId) {
                 onCloseLinkedEvidence?.();
               }
-              if (refreshData) {
-                getData();
+              if (refreshData && evidenceCurrent) {
+                refreshAfterAction(evidenceCurrent.id);
               }
               setEvidenceCurrent(null);
             })
@@ -257,7 +289,7 @@ export default function TableEvidences({
         idRow={idRowProcess}
         handleClose={(refresh) => {
           if (refresh) {
-            getData();
+            refreshAfterAction(idRowProcess);
           }
           setIdRowProcess(0);
         }}
@@ -267,8 +299,8 @@ export default function TableEvidences({
         isOpen={!!evidenceReassignCurrent}
         evidenceCurrent={evidenceReassignCurrent}
         handleClose={(refresh) => {
-          if (refresh) {
-            getData();
+          if (refresh && evidenceReassignCurrent) {
+            refreshAfterAction(evidenceReassignCurrent.id);
           }
           setEvidenceReassignCurrent(null);
         }}
@@ -305,7 +337,18 @@ export default function TableEvidences({
               data-rum-action="Ver detalle de hallazgo"
               data-evidence-id={row.id}
               hover
-              sx={{ cursor: "pointer" }}
+              data-overdue={getDeadline(row)?.state === "overdue" || undefined}
+              sx={{
+                cursor: "pointer",
+                // Von Restorff: lo vencido se distingue desde la orilla de la
+                // fila, aunque la columna de plazo quede fuera de la pantalla.
+                ...(getDeadline(row)?.state === "overdue" && {
+                  // :first-child, no :first-of-type (también tomaría la primera td).
+                  "& > :first-child": {
+                    boxShadow: (theme) => `inset 4px 0 0 ${theme.palette.error.main}`,
+                  },
+                }),
+              }}
               // RUM mostraba clics "muertos" en las filas: se esperaba que
               // abrieran el detalle. Se ignoran los clics en controles propios
               // (chip, menú de acciones y sus portales) y al seleccionar texto.
@@ -425,12 +468,29 @@ export default function TableEvidences({
                 {responsiblesLabel(row)}
               </StyledTableCell>
               <StyledTableCell>
-                <EvidenceStatusChip
-                  status={row.status}
-                  onClick={(event) => openDetails(row, event.currentTarget)}
-                  clickable
-                  data-shared-element="status"
-                />
+                {/* Vencido junto al estatus, no al final de la fila (antes en la
+                  última columna, que en 1440 px queda cortada). */}
+                <Stack spacing={0.5} sx={{ alignItems: "flex-start" }}>
+                  <EvidenceStatusChip
+                    status={row.status}
+                    onClick={(event) => openDetails(row, event.currentTarget)}
+                    clickable
+                    data-shared-element="status"
+                  />
+                  {(() => {
+                    const deadline = getDeadline(row);
+                    return (
+                      deadline?.state === "overdue" && (
+                        <StatusChip
+                          label={`Vencido hace ${formatDayLabel(deadline.days)}`}
+                          tone={DEADLINE_TONE.overdue}
+                          size="small"
+                          sx={{ fontWeight: 700 }}
+                        />
+                      )
+                    );
+                  })()}
+                </Stack>
               </StyledTableCell>
               <StyledTableCell
                 sx={{
@@ -474,6 +534,9 @@ export default function TableEvidences({
                       return null;
                     }
 
+                    // Vencido: ya lo dice el estatus.
+                    if (remainingDaysNumber < 0) return null;
+
                     if (!Number.isNaN(remainingDaysNumber)) {
                       return (
                         <span>
@@ -487,31 +550,6 @@ export default function TableEvidences({
                         <b>Tiempo restante:</b> {remainingDays}
                       </span>
                     );
-                  })()}
-                  {(() => {
-                    if (row.status === STATUS_CLOSED) {
-                      return null;
-                    }
-
-                    const remainingDays = getRemainingDays(row.createdAt, row.priorityDays);
-                    const remainingDaysNumber = Number(remainingDays);
-
-                    if (
-                      remainingDays !== "N/A" &&
-                      !Number.isNaN(remainingDaysNumber) &&
-                      remainingDaysNumber < 0
-                    ) {
-                      return (
-                        <StatusChip
-                          label="Vencido"
-                          tone={DEADLINE_TONE.overdue}
-                          size="small"
-                          sx={{ mt: 0.25 }}
-                        />
-                      );
-                    }
-
-                    return null;
                   })()}
                   {(() => {
                     if (row.status !== STATUS_CLOSED) {
@@ -588,11 +626,11 @@ export default function TableEvidences({
               </StyledTableCell>
               <StyledTableCell>
                 {/* Cerrado y Cancelado ya no tienen acciones: el ojo deja claro
-                  que solo queda consultar el detalle. */}
+                  que solo queda consultar el detalle. Tamaño normal (40 px, antes
+                  34): es la única acción de la fila, al final de ella. */}
                 {!isActiveStatus(row) ? (
                   <Tooltip title="Ver detalles">
                     <IconButton
-                      size="small"
                       aria-label={`Ver detalles del hallazgo ${row.id}`}
                       onClick={(event) => openDetails(row, event.currentTarget)}
                     >
@@ -601,7 +639,6 @@ export default function TableEvidences({
                   </Tooltip>
                 ) : (
                   <IconButton
-                    size="small"
                     aria-label={`Acciones del hallazgo ${row.id}`}
                     aria-haspopup="menu"
                     onClick={(event) => openActionsMenu(event, row.id)}

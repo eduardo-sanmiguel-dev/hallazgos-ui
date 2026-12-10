@@ -12,6 +12,7 @@ import { Container } from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
 import { styled } from "@mui/material/styles";
 import { Drawer as MuiDrawer } from "@mui/material";
+import { SwipeableDrawer } from "@mui/material";
 import { Toolbar } from "@mui/material";
 import { Divider } from "@mui/material";
 import { Box } from "@mui/material";
@@ -297,10 +298,16 @@ export default function MainLayout({ children }: { children: ReactNode }) {
         </Toolbar>
       </AppBar>
       {isMobile ? (
-        <MuiDrawer
+        // Fling: el menú sigue al dedo y, soltado con impulso hacia la
+        // izquierda, sale volando aunque no haya llegado a la mitad (antes
+        // solo se cerraba con la X o tocando fuera). No se abre desde el
+        // borde: ahí el gesto es "atrás" del sistema (iOS, Android, Chrome).
+        <SwipeableDrawer
           variant="temporary"
           open={mobileOpen}
+          onOpen={() => setMobileOpen(true)}
           onClose={closeMobileDrawer}
+          disableSwipeToOpen
           keepMounted
           slotProps={{
             paper: {
@@ -315,7 +322,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
           }}
         >
           {drawerContent}
-        </MuiDrawer>
+        </SwipeableDrawer>
       ) : (
         <Drawer variant="permanent" open={open}>
           {drawerContent}

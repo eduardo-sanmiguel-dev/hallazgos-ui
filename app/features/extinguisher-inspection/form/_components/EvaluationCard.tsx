@@ -15,6 +15,7 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import FireExtinguisherIcon from "@mui/icons-material/FireExtinguisher";
 import { alpha } from "@mui/material/styles";
+import { squashOnPress } from "@shared/utils/squash";
 
 import { EvaluationValues } from "@interfaces";
 import StatusChip from "@shared/components/StatusChip";
@@ -294,6 +295,9 @@ export const EvaluationCard = ({
                         // y parecía el elegido).
                         color: "text.secondary",
                         fontWeight: 500,
+                        // Decenas de toques por inspección: se aplasta y rebota
+                        // para sentir que quedó marcado sin mirar con atención.
+                        ...squashOnPress(theme.transitions.create("background-color")),
                         "&.Mui-selected, &.Mui-selected:hover": {
                           fontWeight: 700,
                           backgroundColor: alpha(tone, theme.palette.mode === "dark" ? 0.24 : 0.14),

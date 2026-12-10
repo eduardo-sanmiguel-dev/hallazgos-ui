@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { mockGet } from "./support/api";
 import { expect, test } from "./support/fixtures";
-import { openFilters } from "./support/ui";
+import { openFilters, pressAndRelease } from "./support/ui";
 
 // Navegación inferior en celular (A8). Los accesos salen de la misma regla
 // que el menú (canAccessPath): nunca muestra algo que diga "sin acceso".
@@ -231,6 +231,31 @@ test.describe("Navegación inferior en celular", () => {
     const textBox = (await copyright.boundingBox())!;
     const navBox = (await nav(page).boundingBox())!;
     expect(textBox.y + textBox.height).toBeLessThanOrEqual(navBox.y);
+  });
+
+  // Squash and stretch: "Nuevo" se aplasta bajo el dedo
+  // (antes solo el ripple, que con guantes o al sol casi no se nota).
+  test("'Nuevo' se aplasta al oprimirlo y abre el formulario sin esperar", async ({ page }) => {
+    await page.goto("/hallazgos");
+    await hideDevOverlays(page);
+    const fab = nav(page).getByRole("link", { name: "Nuevo hallazgo" });
+    const { pressed } = await pressAndRelease(page, fab);
+    // Más ancho y más bajo mientras se oprime.
+    expect(pressed).toEqual({ x: 1.06, y: 0.92 });
+    // Al soltar abre el formulario de inmediato (ahí la barra se oculta): el
+    // rebote no retrasa la navegación.
+    await expect(page).toHaveURL(/\/hallazgos\/form$/);
+  });
+
+  test("con 'reducir movimiento' 'Nuevo' no se deforma", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/hallazgos");
+    await hideDevOverlays(page);
+    const fab = nav(page).getByRole("link", { name: "Nuevo hallazgo" });
+    // (Al soltar abre el formulario de inmediato: no queda forma que medir.)
+    const { pressed } = await pressAndRelease(page, fab);
+    expect(pressed).toEqual({ x: 1, y: 1 });
+    await expect(page).toHaveURL(/\/hallazgos\/form$/);
   });
 });
 

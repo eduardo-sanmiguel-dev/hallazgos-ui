@@ -32,6 +32,7 @@ import { StyledTableCell, StyledTableRow } from "@shared/components/TableDefault
 import { SortHeaderCell } from "@shared/components/SortableHeader";
 import type { TableSortControl } from "@hooks/useTableSort";
 import type { SortOption, SortState } from "@shared/utils";
+import { useEmphasizeJustSaved } from "@hooks/useEmphasizeJustSaved";
 
 interface Props {
   // Filas de la página actual (paginadas en la API).
@@ -58,6 +59,13 @@ export default function EmergencyTeamsTable({
   const { page, setPage, rowsPerPage, setRowsPerPage, count } = pagination;
   // En celular, tarjetas (ResponsiveTable) con su casilla para imprimir.
   const isPhone = useMediaQuery((theme: Theme) => theme.breakpoints.down("sm"));
+  // Al volver del formulario, lo recién guardado se enfatiza (en celular lo
+  // hace ResponsiveTable).
+  useEmphasizeJustSaved(
+    "/emergency-teams",
+    rows.map((row) => row.id),
+    { ready: !isPhone && !pagination.isFetching },
+  );
 
   const router = useRouter();
   const { confirm, confirmDialog } = useConfirmDialog();
@@ -259,7 +267,7 @@ export default function EmergencyTeamsTable({
               </TableRow>
             )}
             {paginatedRows.map((row) => (
-              <StyledTableRow key={row.id} hover>
+              <StyledTableRow key={row.id} data-row-key={row.id} hover>
                 <StyledTableCell padding="checkbox">
                   <Checkbox
                     checked={isSelected(row.id)}

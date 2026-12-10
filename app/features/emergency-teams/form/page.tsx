@@ -23,6 +23,7 @@ import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./emergency-teams-form.bones.json";
 import { DECIMAL_INPUT, toDecimal } from "@shared/utils/inputModes";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const LIST_HREF = "/emergency-teams";
 
@@ -80,12 +81,14 @@ const EmergencyTeamsFormPage = () => {
       idCurrent
         ? EmergencyTeamsService.update(idCurrent, payload)
         : EmergencyTeamsService.create(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(
         idCurrent
           ? "Equipo de emergencia actualizado correctamente"
           : "Equipo de emergencia creado correctamente",
       );
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved(LIST_HREF, savedRecordIds(saved, idCurrent), idCurrent ? "updated" : "created");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error),

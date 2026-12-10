@@ -26,6 +26,7 @@ import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./secondary-types-form.bones.json";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const LIST_HREF = "/secondary-types";
 
@@ -69,12 +70,14 @@ const SecondaryTypesFormPage = () => {
       idCurrent
         ? SecondaryTypesService.update(idCurrent, payload)
         : SecondaryTypesService.create(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(
         idCurrent
           ? "Tipo de criterio actualizado correctamente"
           : "Tipo de criterio creado correctamente",
       );
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved(LIST_HREF, savedRecordIds(saved, idCurrent), idCurrent ? "updated" : "created");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error),

@@ -64,6 +64,8 @@ import { DashboardFiltersBar, type DashboardFilters } from "./_components/Dashbo
 import LazyChart, { LAZY_CHART_PENDING } from "./_components/LazyChart";
 import summaryBones from "./dashboard-summary.bones.json";
 import type { DashboardPdfHeader } from "./_lib/dashboardPdf";
+import { PDF_PROGRESS_TOAST_ID, type PdfProgress } from "./_lib/pdfProgress";
+import PdfProgressToast from "./_components/PdfProgressToast";
 import {
   hasCompleteFilters,
   useDashboardSummary,
@@ -140,11 +142,24 @@ const visibleDashboardCharts = () =>
 const exportDashboardPdf = async (charts: HTMLElement[], header: DashboardPdfHeader) => {
   try {
     const { downloadDashboardPdf } = await import("./_lib/dashboardPdf");
-    await downloadDashboardPdf(charts, header);
+    await downloadDashboardPdf(charts, header, showPdfProgress);
+    toast.dismiss(PDF_PROGRESS_TOAST_ID);
   } catch {
+    toast.dismiss(PDF_PROGRESS_TOAST_ID);
     toast.error("No se pudo generar el informe PDF");
   }
 };
+
+/**
+ * Labour illusion: el informe tarda varios segundos y antes solo giraba el
+ * ícono (el "Generando informe..." del tooltip no se ve en celular). Un aviso
+ * dice qué paso va y cuántas gráficas lleva.
+ */
+const showPdfProgress = (progress: PdfProgress) =>
+  toast.loading(<PdfProgressToast progress={progress} />, {
+    id: PDF_PROGRESS_TOAST_ID,
+    duration: Infinity,
+  });
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
@@ -497,12 +512,14 @@ const DashboardPage = () => {
     }
 
     setIsDownloadingPdfReport(true);
+    showPdfProgress({ step: "charts" });
     const newlyMounted = !!document.querySelector(LAZY_CHART_PENDING);
     setRenderAllCharts(true);
     await waitForLazyCharts(queryClient, newlyMounted);
 
     const visibleCharts = visibleDashboardCharts();
     if (!visibleCharts.length) {
+      toast.dismiss(PDF_PROGRESS_TOAST_ID);
       toast.error("No hay gráficas visibles para exportar");
       setIsDownloadingPdfReport(false);
       return;

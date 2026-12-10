@@ -40,6 +40,7 @@ import EmptyState from "@shared/components/EmptyState";
 import { TableBodyState } from "@shared/components/TableDefaultServer";
 import BoneSkeleton from "@shared/components/BoneSkeleton";
 import { constants } from "@constants";
+import { useStaggerNewItems } from "@hooks/useStaggerNewItems";
 import listBones from "../epp-list.bones.json";
 import historyBones from "../epp-history.bones.json";
 
@@ -536,6 +537,10 @@ export default function TableEpps({
   // En celular, tarjetas: la tabla con historial anidado obligaba a
   // desplazarse de lado.
   const isPhone = useMediaQuery((theme: Theme) => theme.breakpoints.down("sm"));
+  // Al cambiar de página o de filtro, las entregas nuevas entran escalonadas.
+  // Uno por vista: al girar el celular, la otra vista no anima lo que ya se veía.
+  const listRef = useStaggerNewItems<HTMLUListElement>(rows);
+  const bodyRef = useStaggerNewItems<HTMLTableSectionElement>(rows);
 
   // Sin filas: vacío (con o sin filtros) o error con "Reintentar", con los
   // componentes compartidos. Sin planta todavía no se consulta: se pide
@@ -577,6 +582,7 @@ export default function TableEpps({
               bodyState
             ) : (
               <Stack
+                ref={listRef}
                 component="ul"
                 aria-label="Entregas de EPP por colaborador"
                 spacing={1.5}
@@ -606,7 +612,7 @@ export default function TableEpps({
                   <StyledTableCell align="center">Descargar archivo</StyledTableCell>
                 </StyledTableRow>
               </TableHead>
-              <TableBody>
+              <TableBody ref={bodyRef}>
                 {!rows.length && !isLoading && (
                   <StyledTableRow>
                     <StyledTableCell colSpan={6}>{bodyState}</StyledTableCell>

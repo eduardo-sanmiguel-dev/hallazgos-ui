@@ -1,6 +1,11 @@
 import type { AxiosProgressEvent } from "axios";
 
-import axiosWrapper, { idempotencyHeaders, submitResult, type SubmitResult } from "./axiosWrapper";
+import axiosWrapper, {
+  idempotencyHeaders,
+  QUIET,
+  submitResult,
+  type SubmitResult,
+} from "./axiosWrapper";
 import {
   buildLocalFileNameTimestamp,
   getBrowserTimeZone,
@@ -9,6 +14,7 @@ import {
 import { Evidence, EvidenceRow } from "_interfaces/evicences.interfaces";
 import { FiltersEvidences } from "features/hallazgos/_components/FiltersEvidence";
 import { sortQueryParams, type SortQuery } from "@shared/utils/tableSort";
+import { STATUS_IN_PROGRESS, STATUS_OPEN } from "@shared/constants";
 
 const baseURL = "/evidences";
 
@@ -82,6 +88,23 @@ const findPaginated = async (
     params: { page, limit, ...sortQueryParams(sort), ...paramsFilter(filters) },
   });
   return data;
+};
+
+/**
+ * Hallazgos abiertos o en progreso a cargo de `userId` (peak-end: el aviso de
+ * cierre dice cuántos quedan). Sin avisos si falla: el cierre ya se guardó.
+ */
+const countOpenAssigned = async (userId: number) => {
+  const { data } = await api.get<{ count: number }>("", {
+    ...QUIET,
+    params: {
+      page: 1,
+      limit: 1,
+      responsibleIds: String(userId),
+      statuses: [STATUS_OPEN, STATUS_IN_PROGRESS].join(","),
+    },
+  });
+  return data.count;
 };
 
 // Las subidas pasan por el interceptor (antes usaban axios directo): tiempo
@@ -197,6 +220,7 @@ const downloadPdf = async (filters: FiltersEvidences, sort: SortQuery = {}) => {
 
 export const EvidencesService = {
   findPaginated,
+  countOpenAssigned,
   create,
   remove,
   solution,

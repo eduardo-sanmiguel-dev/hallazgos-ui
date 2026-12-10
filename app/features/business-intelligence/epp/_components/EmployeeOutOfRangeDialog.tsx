@@ -41,6 +41,11 @@ interface Props {
   startDate: string;
   endDate: string;
   onClose: () => void;
+  /**
+   * Se abrió desde su fila o tarjeta con shared element (_lib/sharedEmployee):
+   * sin el fundido del diálogo, que el navegador fotografiaría transparente.
+   */
+  sharedTransition?: boolean;
 }
 
 // Detalle de un colaborador: qué equipos pide fuera de rango y cada entrega
@@ -51,6 +56,7 @@ export default function EmployeeOutOfRangeDialog({
   startDate,
   endDate,
   onClose,
+  sharedTransition = false,
 }: Props) {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
@@ -98,9 +104,17 @@ export default function EmployeeOutOfRangeDialog({
       // Ancho: la tabla de entregas tiene 7 columnas.
       maxWidth="lg"
       aria-labelledby={titleId}
+      transitionDuration={sharedTransition ? 0 : undefined}
+      data-employee-dialog
     >
       <DialogTitle id={titleId} sx={{ pr: 6 }}>
-        {employee?.name}
+        <Box
+          component="span"
+          data-shared-element="employee-name"
+          sx={{ display: "block", width: "fit-content" }}
+        >
+          {employee?.name}
+        </Box>
         <Typography variant="body2" color="text.secondary">
           {[employee?.code && `Cédula ${employee.code}`, employee?.area, employee?.position]
             .filter(Boolean)

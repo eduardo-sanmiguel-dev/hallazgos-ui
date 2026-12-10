@@ -3,9 +3,11 @@ import { Button, Stack } from "@mui/material";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutlineOutlined";
 import { useRouteError, isRouteErrorResponse } from "react-router-dom";
 import StatusPage from "@shared/components/StatusPage";
+import { useRemoveAppShell } from "@shared/utils/appShell";
 
 export default function RouteError() {
   const error = useRouteError();
+  useRemoveAppShell();
   useEffect(() => {
     console.error("Error al abrir la página", error);
   }, [error]);

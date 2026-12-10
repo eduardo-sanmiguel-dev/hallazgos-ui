@@ -9,8 +9,14 @@ import { expect, test } from "./support/fixtures";
 
 const preview = (page: Page) => page.getByAltText("Vista previa de la evidencia");
 
-/** JPG de `width`×`height` generado en el navegador (ruido: pesa más). */
-const bigJpeg = (page: Page, width: number, height: number) =>
+/**
+ * JPG de `width`×`height` hecho de ruido (pesa más) en el navegador, en
+ * `window.__noiseJpeg`. El ruido sale de crypto.getRandomValues (nativo):
+ * antes un ciclo en JS sobre cada byte y devolver la foto como arreglo de
+ * números tardaban 17 s (27 s con carga) de los 60 s de la prueba, y bajo la
+ * suite completa no alcanzaba para comprimirla.
+ */
+const makeNoiseJpeg = (page: Page, width: number, height: number) =>
   page.evaluate(
     async ({ width, height }) => {
       const canvas = document.createElement("canvas");
@@ -18,17 +24,32 @@ const bigJpeg = (page: Page, width: number, height: number) =>
       canvas.height = height;
       const context = canvas.getContext("2d")!;
       const image = context.createImageData(width, height);
-      for (let i = 0; i < image.data.length; i++) {
-        image.data[i] = (i * 2654435761) % 256;
+      // getRandomValues llena como mucho 64 KB por llamada.
+      for (let offset = 0; offset < image.data.length; offset += 65536) {
+        crypto.getRandomValues(image.data.subarray(offset, offset + 65536));
       }
+      // Opaca: con alfa al azar el JPG pierde el ruido de los transparentes.
+      for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
       context.putImageData(image, 0, 0);
       const blob = await new Promise<Blob>((resolve) =>
         canvas.toBlob((b) => resolve(b!), "image/jpeg", 0.95),
       );
-      return Array.from(new Uint8Array(await blob.arrayBuffer()));
+      (window as unknown as { __noiseJpeg: File }).__noiseJpeg = new File([blob], "IMG_0001.jpg", {
+        type: "image/jpeg",
+      });
+      return blob.size;
     },
     { width, height },
   );
+
+/** Entrega la foto de ruido al selector de archivos, sin salir del navegador. */
+const chooseNoiseJpeg = (page: Page, label: string) =>
+  page.getByLabel(label).evaluate((input: HTMLInputElement) => {
+    const transfer = new DataTransfer();
+    transfer.items.add((window as unknown as { __noiseJpeg: File }).__noiseJpeg);
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
 
 test.describe("Foto de evidencia: pantalla táctil", () => {
   test.use({
@@ -65,14 +86,8 @@ test.describe("Foto de evidencia: escritorio", () => {
   });
 
   test("una foto grande se reduce a 1920 px y pesa menos de 2 MB", async ({ page }) => {
-    const buffer = Buffer.from(await bigJpeg(page, 4000, 3000));
-    expect(buffer.length).toBeGreaterThan(2 * 1024 * 1024);
-
-    await page.getByLabel("Subir foto").setInputFiles({
-      name: "IMG_0001.jpg",
-      mimeType: "image/jpeg",
-      buffer,
-    });
+    expect(await makeNoiseJpeg(page, 4000, 3000)).toBeGreaterThan(2 * 1024 * 1024);
+    await chooseNoiseJpeg(page, "Subir foto");
     await expect(preview(page)).toBeVisible();
 
     const [width, height] = await preview(page).evaluate(async (img: HTMLImageElement) => {
@@ -89,16 +104,12 @@ test.describe("Foto de evidencia: escritorio", () => {
   });
 
   test("se puede arrastrar la foto al área de evidencia", async ({ page }) => {
-    const bytes = await bigJpeg(page, 800, 600);
-    const transfer = await page.evaluateHandle((data) => {
+    await makeNoiseJpeg(page, 800, 600);
+    const transfer = await page.evaluateHandle(() => {
       const dt = new DataTransfer();
-      dt.items.add(
-        new File([new Uint8Array(data)], "arrastrada.jpg", {
-          type: "image/jpeg",
-        }),
-      );
+      dt.items.add((window as unknown as { __noiseJpeg: File }).__noiseJpeg);
       return dt;
-    }, bytes);
+    });
     const area = page
       .getByText("Sube una foto de lo que observaste o arrástrala aquí.")
       .locator("..");
@@ -121,10 +132,8 @@ test.describe("Foto de evidencia: escritorio", () => {
   });
 
   test("se puede quitar la foto y elegir otra", async ({ page }) => {
-    const buffer = Buffer.from(await bigJpeg(page, 800, 600));
-    await page
-      .getByLabel("Subir foto")
-      .setInputFiles({ name: "a.jpg", mimeType: "image/jpeg", buffer });
+    await makeNoiseJpeg(page, 800, 600);
+    await chooseNoiseJpeg(page, "Subir foto");
     await expect(preview(page)).toBeVisible();
     // Con foto ya no se ofrecen las opciones de captura.
     await expect(page.getByText("Subir foto")).toHaveCount(0);

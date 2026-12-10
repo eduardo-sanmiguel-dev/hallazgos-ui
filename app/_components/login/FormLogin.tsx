@@ -5,7 +5,6 @@ import { useMutation } from "@tanstack/react-query";
 
 import { useRouter, useSearchParams } from "@shared/navigation";
 
-import { Button } from "@mui/material";
 import { TextField } from "@mui/material";
 import { Box } from "@mui/material";
 import { IconButton } from "@mui/material";
@@ -21,6 +20,7 @@ import { Grid } from "@mui/material";
 import { AuthService } from "@services";
 import { notify, isValidEmail } from "@shared/utils";
 import { NEXT_PARAM, safeNextPath } from "@shared/utils/nextPath";
+import MorphButton from "@shared/components/MorphButton";
 
 interface Props {
   setForgotPassword: (value: boolean) => void;
@@ -117,17 +117,16 @@ const FormLogin = ({ setForgotPassword }: Props) => {
           label="Password"
         />
       </FormControl>
-      <Button
+      <MorphButton
         fullWidth
         variant="contained"
         sx={{ mt: 3, mb: 2 }}
         onClick={login}
         loading={isLoading}
-        loadingPosition="start"
         disabled={isLoading}
       >
         Iniciar
-      </Button>
+      </MorphButton>
       <Grid container>
         <Grid size="grow">
           <Link variant="body2" onClick={() => setForgotPassword(true)} sx={{ cursor: "pointer" }}>

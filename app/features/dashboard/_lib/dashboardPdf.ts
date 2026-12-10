@@ -7,6 +7,7 @@
 // Solo sigue como imagen (html2canvas, cargado solo si hace falta) lo que no
 // es una gráfica de Highcharts: el mapa de calor sobre el plano.
 
+import type { PdfProgress } from "./pdfProgress";
 import type { jsPDF } from "jspdf";
 import Highcharts from "highcharts/esm/highcharts.src.js";
 
@@ -178,14 +179,20 @@ const waitForAnimations = async (charts: Highcharts.Chart[]) => {
   await sleep(400);
 };
 
-export async function downloadDashboardPdf(blocks: HTMLElement[], header: DashboardPdfHeader) {
+export async function downloadDashboardPdf(
+  blocks: HTMLElement[],
+  header: DashboardPdfHeader,
+  onProgress: (progress: PdfProgress) => void = () => {},
+) {
   const [{ jsPDF }, { svg2pdf }] = await Promise.all([import("jspdf"), import("svg2pdf.js")]);
   let html2canvas: (typeof import("html2canvas"))["default"] | null = null;
 
+  onProgress({ step: "drawing" });
   await waitForAnimations(
     blocks.map(chartIn).filter((chart): chart is Highcharts.Chart => !!chart),
   );
 
+  onProgress({ step: "preparing" });
   const prepared: PreparedBlock[] = [];
   for (const block of blocks) {
     const chart = chartIn(block);
@@ -245,6 +252,7 @@ export async function downloadDashboardPdf(blocks: HTMLElement[], header: Dashbo
 
   let currentPage = 0;
   for (const [index, block] of prepared.entries()) {
+    onProgress({ step: "adding", done: index, total: prepared.length });
     const place = placements[index];
     while (currentPage < place.page) {
       pdf.addPage();
@@ -267,5 +275,6 @@ export async function downloadDashboardPdf(blocks: HTMLElement[], header: Dashbo
     }
   }
 
+  onProgress({ step: "saving" });
   pdf.save(header.fileName);
 }

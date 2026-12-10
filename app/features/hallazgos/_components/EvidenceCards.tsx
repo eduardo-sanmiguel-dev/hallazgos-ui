@@ -20,6 +20,7 @@ import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
 import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutlineOutlined";
 
 import { constants } from "@constants";
+import { useStaggerNewItems } from "@hooks/useStaggerNewItems";
 import type { EvidenceRow } from "@interfaces";
 import { EvidenceStatusChip } from "@shared/components/StatusChip";
 import { TableBodyState } from "@shared/components/TableDefaultServer";
@@ -78,6 +79,8 @@ export default function EvidenceCards({
     setMenu({ anchor: event.currentTarget, row });
 
   const closeMenu = () => setMenu(null);
+  // Al cambiar de página o de filtro, las tarjetas nuevas entran escalonadas.
+  const listRef = useStaggerNewItems<HTMLUListElement>(rows);
 
   // Del menú: se cierra antes de abrir el diálogo de la acción.
   const fromMenu = (action: (row: EvidenceRow) => void) => () => {
@@ -98,6 +101,7 @@ export default function EvidenceCards({
         </Paper>
       ) : (
         <Stack
+          ref={listRef}
           component="ul"
           aria-label="Hallazgos"
           spacing={1.5}
@@ -110,6 +114,8 @@ export default function EvidenceCards({
                 ? "close"
                 : null;
             const responsibles = responsiblesLabel(row);
+            const deadline = getDeadline(row);
+            const overdue = deadline?.state === "overdue";
 
             return (
               <Paper
@@ -120,7 +126,14 @@ export default function EvidenceCards({
                 component="li"
                 variant="outlined"
                 aria-label={`Hallazgo ${row.id}`}
-                sx={{ p: 2, cursor: "pointer" }}
+                data-overdue={overdue || undefined}
+                sx={{
+                  p: 2,
+                  cursor: "pointer",
+                  // Von Restorff: la tarjeta vencida se distingue de lejos
+                  // (borde rojo a la izquierda); el texto lo dice en «Plazo».
+                  ...(overdue && { borderLeft: 4, borderLeftColor: "error.main" }),
+                }}
                 // Como en la tabla: tocar la tarjeta abre el detalle, salvo
                 // en sus botones.
                 onClick={(event) => {
@@ -186,11 +199,11 @@ export default function EvidenceCards({
                   </dd>
                   <dt>Responsable</dt>
                   <dd>{responsibles || "-"}</dd>
-                  {getDeadline(row) && (
+                  {deadline && (
                     <>
                       <dt>Plazo</dt>
                       <dd>
-                        <EvidenceDeadline deadline={getDeadline(row)} />
+                        <EvidenceDeadline deadline={deadline} />
                       </dd>
                     </>
                   )}
@@ -198,8 +211,11 @@ export default function EvidenceCards({
 
                 <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
                   {primary && (
+                    // Con borde, no relleno: con varias tarjetas eran muchos
+                    // bloques verdes iguales y ninguno destacaba; el relleno
+                    // queda para la acción principal de la pantalla («Nuevo»).
                     <Button
-                      variant="contained"
+                      variant="outlined"
                       fullWidth
                       startIcon={
                         primary === "start" ? <PlayCircleOutlineIcon /> : <AddAPhotoIcon />

@@ -23,6 +23,7 @@ import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./gemba-walk-evaluations-form.bones.json";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const LIST_HREF = "/gemba-walk/evaluations";
 
@@ -70,10 +71,12 @@ const GembaWalkEvaluationsFormPage = () => {
       idCurrent
         ? GembaWalkEvaluationsService.update(idCurrent, payload)
         : GembaWalkEvaluationsService.create(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(
         idCurrent ? "Concepto actualizado correctamente" : "Concepto creado correctamente",
       );
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved(LIST_HREF, savedRecordIds(saved, idCurrent), idCurrent ? "updated" : "created");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error),

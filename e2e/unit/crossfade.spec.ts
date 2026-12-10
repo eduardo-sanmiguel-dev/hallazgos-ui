@@ -1,6 +1,11 @@
-import { describe, expect, test } from "vite-plus/test";
+import { describe, expect, test, vi } from "vite-plus/test";
 
-import { canCrossfade, crossfade } from "../../app/_shared/utils/crossfade";
+import {
+  canCrossfade,
+  createClickRescue,
+  crossfade,
+  installClickRescue,
+} from "../../app/_shared/utils/crossfade";
 
 // Cambio de pestaña con crossfade (View Transitions) y sus casos sin efecto.
 
@@ -88,5 +93,102 @@ describe("Crossfade al cambiar de pestaña", () => {
     const calls: string[] = [];
     crossfade(() => calls.push("update"));
     expect(calls).toEqual(["update"]);
+  });
+});
+
+// Interruptible motion: un toque a medio fundido no se pierde.
+
+type Listener = (event: Record<string, unknown>) => void;
+
+const rescueDocument = () => {
+  const listeners: Record<string, Listener> = {};
+  const root = { tag: "html" };
+  const tab = { closest: () => null, click: vi.fn() };
+  const doc = {
+    documentElement: root,
+    addEventListener: (type: string, listener: Listener) => {
+      listeners[type] = listener;
+    },
+    elementFromPoint: vi.fn(() => tab),
+  };
+  const fire = (type: string, target: unknown) => {
+    const event = { target, clientX: 10, clientY: 20, stopPropagation: vi.fn() };
+    listeners[type](event);
+    return event;
+  };
+  return { doc, root, tab, fire };
+};
+
+const pendingTransition = () => {
+  let finish = () => {};
+  const finished = new Promise<void>((resolve) => (finish = resolve));
+  return { ready: Promise.resolve(), finished, skipTransition: vi.fn(), finish };
+};
+
+describe("Rescate de clics durante una transición", () => {
+  test("el toque salta la transición y el clic llega a lo que está bajo el dedo", () => {
+    const { doc, root, tab, fire } = rescueDocument();
+    const rescue = createClickRescue(doc as never);
+    const transition = pendingTransition();
+    rescue.track(transition);
+
+    fire("pointerdown", root);
+    expect(transition.skipTransition).toHaveBeenCalledOnce();
+    const click = fire("click", root);
+    expect(doc.elementFromPoint).toHaveBeenCalledWith(10, 20);
+    expect(click.stopPropagation).toHaveBeenCalled();
+    expect(tab.click).toHaveBeenCalledOnce();
+  });
+
+  test("fuera de una transición, o si el toque ya llegó a su elemento, no hace nada", async () => {
+    const { doc, root, tab, fire } = rescueDocument();
+    const rescue = createClickRescue(doc as never);
+
+    fire("pointerdown", root);
+    fire("click", root);
+    expect(tab.click).not.toHaveBeenCalled();
+
+    const transition = pendingTransition();
+    rescue.track(transition);
+    fire("pointerdown", tab);
+    fire("click", tab);
+    expect(transition.skipTransition).not.toHaveBeenCalled();
+    expect(tab.click).not.toHaveBeenCalled();
+
+    transition.finish();
+    await transition.finished;
+    fire("pointerdown", root);
+    expect(transition.skipTransition).not.toHaveBeenCalled();
+  });
+
+  test("un clic sobre la raíz misma no se reenvía", () => {
+    const { doc, root, fire } = rescueDocument();
+    doc.elementFromPoint.mockReturnValue(root as never);
+    const rescue = createClickRescue(doc as never);
+    rescue.track(pendingTransition());
+    fire("pointerdown", root);
+    expect(fire("click", root).stopPropagation).not.toHaveBeenCalled();
+  });
+
+  test("se instala envolviendo toda transición del documento", () => {
+    const { doc, root, fire } = rescueDocument();
+    const transition = pendingTransition();
+    const start = vi.fn((_update: () => void) => transition);
+    const withStart = Object.assign(doc, { startViewTransition: start });
+    installClickRescue(withStart as never);
+
+    const update = () => {};
+    expect(withStart.startViewTransition(update)).toBe(transition);
+    expect(start).toHaveBeenCalledWith(update);
+    fire("pointerdown", root);
+    expect(transition.skipTransition).toHaveBeenCalledOnce();
+  });
+
+  test("sin soporte del navegador no instala nada", () => {
+    const { doc } = rescueDocument();
+    const add = vi.spyOn(doc, "addEventListener");
+    installClickRescue(doc as never);
+    installClickRescue(undefined);
+    expect(add).not.toHaveBeenCalled();
   });
 });

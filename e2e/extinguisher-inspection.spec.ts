@@ -3,7 +3,18 @@ import type { Page } from "@playwright/test";
 import { captureWrites, mockGet } from "./support/api";
 import { fakeCamera, showQr, waitForCameraImage } from "./support/camera";
 import { expect, test } from "./support/fixtures";
-import { fillDate, pickOption, sessionPlants, toast, trackPageErrors } from "./support/ui";
+import {
+  emphases,
+  fillDate,
+  pickOption,
+  pressAndRelease,
+  sessionPlants,
+  toast,
+  trackEmphasis,
+  trackPageErrors,
+  vibrations,
+  waitForDialogGrow,
+} from "./support/ui";
 
 // Inspección de extintores: el equipo se agrega escaneando su QR con la
 // cámara (simulada con fakeCamera). Las escrituras se interceptan.
@@ -101,7 +112,8 @@ test.describe("Inspección de extintores", () => {
     await expect(toast(page, "Ese equipo ya fue agregado en las evaluaciones")).toBeVisible();
 
     await saveButton(page).click();
-    await expect(toast(page, "Inspección creada correctamente")).toBeVisible();
+    await expect(toast(page, /^Inspección #\d+ registrada$/)).toBeVisible();
+    await expect(toast(page, "1 equipo evaluado.")).toBeVisible();
     await expect(page).toHaveURL(/\/extinguisher-inspection$/);
 
     expect(writes).toEqual([
@@ -173,6 +185,116 @@ test.describe("Inspección de extintores", () => {
     expect(writes).toEqual([]);
   });
 
+  test("el equipo escaneado se enfatiza y el celular vibra", async ({ page }) => {
+    await trackEmphasis(page);
+    const plant = await openWithCamera(page, String(TEAM_ID));
+    await mockGet(page, `/emergency-teams/${TEAM_ID}`, emergencyTeam(plant.id));
+
+    await scan(page);
+    await expect(toast(page, `Equipo #${TEAM_ID} agregado a la inspección`)).toBeVisible();
+    // Su tarjeta, una vez y con "pop"; una vibración corta.
+    await expect
+      .poll(() => emphases(page))
+      .toEqual([
+        { target: expect.stringMatching(/^evaluacion-/), pop: true, whileEntering: false },
+      ]);
+    expect(await vibrations(page)).toEqual([40]);
+  });
+
+  test("con 'reducir movimiento' el escaneado solo se ilumina, sin crecer", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await trackEmphasis(page);
+    const plant = await openWithCamera(page, String(TEAM_ID));
+    await mockGet(page, `/emergency-teams/${TEAM_ID}`, emergencyTeam(plant.id));
+
+    await scan(page);
+    await expect(toast(page, `Equipo #${TEAM_ID} agregado a la inspección`)).toBeVisible();
+    await expect
+      .poll(() => emphases(page))
+      .toEqual([
+        { target: expect.stringMatching(/^evaluacion-/), pop: false, whileEntering: false },
+      ]);
+  });
+
+  // Squash and stretch: decenas de toques por inspección; el botón se aplasta
+  // y rebota para sentir que quedó marcado.
+  test("Cumple / No cumple se aplastan al oprimirlos y rebotan al soltar", async ({ page }) => {
+    const plant = await openWithCamera(page, String(TEAM_ID));
+    await mockGet(page, `/emergency-teams/${TEAM_ID}`, emergencyTeam(plant.id));
+    await scan(page);
+    const noCumple = concept(page, "Manómetro").getByRole("button", { name: "No cumple" });
+    await expect(noCumple).toBeVisible();
+
+    const { pressed, stretchPeak, released } = await pressAndRelease(page, noCumple);
+    expect(pressed).toEqual({ x: 1.06, y: 0.92 });
+    expect(stretchPeak).toBeGreaterThan(1.005);
+    expect(released).toEqual({ x: 1, y: 1 });
+    await expect(noCumple).toHaveAttribute("aria-pressed", "true");
+    // Aplastado queda por encima de sus vecinos (botones unidos).
+    const cumple = concept(page, "Manómetro").getByRole("button", { name: "Cumple", exact: true });
+    expect((await pressAndRelease(page, cumple)).pressed).toEqual({ x: 1.06, y: 0.92 });
+    await expect(cumple).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("con 'reducir movimiento' Cumple / No cumple no se deforman", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const plant = await openWithCamera(page, String(TEAM_ID));
+    await mockGet(page, `/emergency-teams/${TEAM_ID}`, emergencyTeam(plant.id));
+    await scan(page);
+    const noCumple = concept(page, "Manómetro").getByRole("button", { name: "No cumple" });
+    const { pressed, stretchPeak } = await pressAndRelease(page, noCumple);
+    expect(pressed).toEqual({ x: 1, y: 1 });
+    expect(stretchPeak).toBe(1);
+    await expect(noCumple).toHaveAttribute("aria-pressed", "true");
+  });
+
+  // Anticipation: si aún no hay permiso de cámara, mientras el navegador lo
+  // pide se avisa para qué es (antes, la pregunta llegaba sin contexto).
+  const CAMERA_HINT =
+    "El navegador te pedirá permiso para usar la cámara: elige «Permitir» para leer el QR.";
+
+  test("sin permiso todavía, mientras se pide avisa para qué es la cámara", async ({ page }) => {
+    // La cámara tarda en responder: como si el navegador esperara la respuesta.
+    await fakeCamera(page, { qr: String(TEAM_ID), delayMs: 1_500 });
+    await page.goto("/extinguisher-inspection/form");
+    await expect(page.getByRole("combobox", { name: "Planta" })).toBeVisible();
+    const [plant] = await sessionPlants(page);
+    await pickOption(page, "Planta", plant.name);
+
+    await scan(page);
+    const dialog = page.getByRole("dialog", { name: "Escanear QR de Equipo de Emergencia" });
+    const hint = dialog.getByRole("alert").filter({ hasText: CAMERA_HINT });
+    await expect(hint).toBeVisible();
+    // Sobre el visor: no lo mueve.
+    await waitForDialogGrow(page);
+    const video = dialog.locator("video");
+    const before = await video.boundingBox();
+    await waitForCameraImage(page);
+    await expect(hint).toHaveCount(0);
+    expect(await video.boundingBox()).toEqual(before);
+  });
+
+  test("con el permiso ya dado no se avisa nada", async ({ page, context }) => {
+    await context.grantPermissions(["camera"]);
+    await page.addInitScript((text) => {
+      const w = window as unknown as { hintSeen: boolean };
+      w.hintSeen = false;
+      new MutationObserver(() => {
+        if (document.body?.textContent?.includes(text)) w.hintSeen = true;
+      }).observe(document, { childList: true, subtree: true });
+    }, CAMERA_HINT);
+    await fakeCamera(page, { qr: String(TEAM_ID), delayMs: 800 });
+    await page.goto("/extinguisher-inspection/form");
+    await expect(page.getByRole("combobox", { name: "Planta" })).toBeVisible();
+    const [plant] = await sessionPlants(page);
+    await pickOption(page, "Planta", plant.name);
+    await scan(page);
+    await waitForCameraImage(page);
+    expect(await page.evaluate(() => (window as unknown as { hintSeen: boolean }).hintSeen)).toBe(
+      false,
+    );
+  });
+
   test("un equipo de otra planta no se agrega", async ({ page }) => {
     await fakeCamera(page, { qr: String(TEAM_ID) });
     await page.goto("/extinguisher-inspection/form");
@@ -196,6 +318,8 @@ test.describe("Inspección de extintores", () => {
     const dialog = page.getByRole("dialog");
     const video = dialog.locator("video");
     await expect(video).toBeVisible();
+    // Crece desde el botón: se mide ya completo.
+    await waitForDialogGrow(page);
     const before = (await dialog.boundingBox())!;
     expect(await video.evaluate((node: HTMLVideoElement) => node.videoWidth)).toBe(0);
 
@@ -360,7 +484,7 @@ test.describe("Inspección de extintores", () => {
     await expect(firstCard).toContainText("Recarga 11/07/2099");
 
     await saveButton(page).click();
-    await expect(toast(page, "Evaluaciones agregadas correctamente")).toBeVisible();
+    await expect(toast(page, /^Inspección #\d+ actualizada$/)).toBeVisible();
     expect(writes).toEqual([
       {
         method: "PATCH",
@@ -475,7 +599,7 @@ test.describe("Inspección de extintores", () => {
     await fillDate(page, "Mantenimiento", "16/06/2099");
 
     await saveButton(page).click();
-    await expect(toast(page, "Inspección creada correctamente")).toBeVisible();
+    await expect(toast(page, /^Inspección #\d+ registrada$/)).toBeVisible();
     expect(writes).toEqual([
       expect.objectContaining({
         method: "POST",
@@ -558,7 +682,7 @@ test.describe("Inspección de extintores", () => {
     await expect(page.getByText("0 nuevos")).toBeVisible();
 
     await saveButton(page).click();
-    await expect(toast(page, "Evaluaciones agregadas correctamente")).toBeVisible();
+    await expect(toast(page, /^Inspección #\d+ actualizada$/)).toBeVisible();
     expect(writes).toEqual([
       expect.objectContaining({
         method: "PATCH",

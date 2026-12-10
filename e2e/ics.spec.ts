@@ -92,7 +92,7 @@ test.describe("ICS", () => {
     await expect(page.getByAltText("Vista previa de la evidencia")).toBeVisible();
 
     await saveButton(page).click();
-    await expect(toast(page, "ICS creado correctamente")).toBeVisible();
+    await expect(toast(page, /^ICS #\d+ registrado$/)).toBeVisible();
     await expect(page).toHaveURL(/\/ics$/);
 
     expect(writes).toHaveLength(1);
@@ -133,7 +133,7 @@ test.describe("ICS", () => {
     await expect(page.getByAltText("Vista previa de la evidencia")).toBeVisible();
 
     await saveButton(page).click();
-    await expect(toast(page, "ICS creado correctamente")).toBeVisible();
+    await expect(toast(page, /^ICS #\d+ registrado$/)).toBeVisible();
 
     const fields = String(writes[0].body);
     expect(fields).not.toContain('name="standardOfBehaviorId"');

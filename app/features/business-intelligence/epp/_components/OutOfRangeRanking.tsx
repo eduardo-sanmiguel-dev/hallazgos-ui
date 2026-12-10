@@ -38,7 +38,8 @@ interface Props {
   equipments: BiEppOutOfRangeEquipment[];
   selectedEquipmentId: number | null;
   onSelectEquipment: (equipmentId: number | null) => void;
-  onOpenEmployee: (employee: EmployeeRanking) => void;
+  /** `origin`: la fila o tarjeta tocada (desde ahí viaja el nombre). */
+  onOpenEmployee: (employee: EmployeeRanking, origin: HTMLElement) => void;
 }
 
 // Colaboradores con más entregas fuera de rango (todos los equipos o el
@@ -160,10 +161,16 @@ export default function OutOfRangeRanking({
               sx={{ listStyle: "none", m: 0, p: 0 }}
             >
               {visible.map((employee) => (
-                <Paper key={employee.employeeId} component="li" variant="outlined">
+                <Paper
+                  key={employee.employeeId}
+                  component="li"
+                  variant="outlined"
+                  data-employee-id={employee.employeeId}
+                  data-shared-container=""
+                >
                   <ButtonBase
                     aria-label={`Ver detalle de ${employee.name}`}
-                    onClick={() => onOpenEmployee(employee)}
+                    onClick={(event) => onOpenEmployee(employee, event.currentTarget)}
                     sx={{
                       display: "flex",
                       alignItems: "flex-start",
@@ -175,7 +182,12 @@ export default function OutOfRangeRanking({
                     }}
                   >
                     <Box sx={{ flex: 1, minWidth: 0 }}>
-                      <Typography sx={{ fontWeight: 700 }}>{employee.name}</Typography>
+                      <Typography
+                        sx={{ fontWeight: 700, width: "fit-content" }}
+                        data-shared-element="employee-name"
+                      >
+                        {employee.name}
+                      </Typography>
                       <Typography variant="caption" color="text.secondary">
                         {employeeSubtitle(employee)}
                       </Typography>
@@ -226,21 +238,26 @@ export default function OutOfRangeRanking({
                   {visible.map((employee) => (
                     <StyledTableRow
                       key={employee.employeeId}
+                      data-employee-id={employee.employeeId}
                       data-rum-action="Ver detalle de entregas fuera de frecuencia"
                       hover
                       tabIndex={0}
                       aria-label={`Ver detalle de ${employee.name}`}
-                      onClick={() => onOpenEmployee(employee)}
+                      onClick={(event) => onOpenEmployee(employee, event.currentTarget)}
                       onKeyDown={(event) => {
                         if (event.key === "Enter" || event.key === " ") {
                           event.preventDefault();
-                          onOpenEmployee(employee);
+                          onOpenEmployee(employee, event.currentTarget);
                         }
                       }}
                       sx={{ cursor: "pointer" }}
                     >
                       <StyledTableCell component="th" scope="row">
-                        <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                        <Typography
+                          variant="body2"
+                          sx={{ fontWeight: 700, width: "fit-content" }}
+                          data-shared-element="employee-name"
+                        >
                           {employee.name}
                         </Typography>
                         <Typography variant="caption" color="text.secondary">

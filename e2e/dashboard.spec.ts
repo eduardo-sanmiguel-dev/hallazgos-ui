@@ -330,6 +330,23 @@ test.describe("Dashboard", () => {
 
   test("descarga el informe PDF de las gráficas visibles", async ({ page }) => {
     test.setTimeout(120_000);
+    // Labour illusion: cada paso que muestra el aviso mientras se arma (antes
+    // solo giraba el ícono). Se anota cada cambio de texto.
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      (window as unknown as { __pdfSteps: string[] }).__pdfSteps = seen;
+      new MutationObserver(() => {
+        const toast = document.querySelector("[data-pdf-step]");
+        if (!toast) return;
+        const entry = `${toast.getAttribute("data-pdf-step")}|${toast.children[1]?.textContent}`;
+        if (seen.at(-1) !== entry) seen.push(entry);
+      }).observe(document, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+    });
     await choosePlantAndWait(page);
 
     const downloadPromise = page.waitForEvent("download", { timeout: 90_000 });
@@ -351,6 +368,19 @@ test.describe("Dashboard", () => {
     expect(content).not.toMatch(/\/Subtype\s*\/Image/);
     expect(content).toContain("(Total) Tj");
     expect(pdf.length).toBeLessThan(2 * 1024 * 1024);
+
+    // Los pasos, en orden; uno por gráfica agregada; y el aviso se va.
+    const steps = await page.evaluate(
+      () => (window as unknown as { __pdfSteps: string[] }).__pdfSteps,
+    );
+    const kinds = steps
+      .map((entry) => entry.split("|")[0])
+      .filter((kind, i, all) => kind !== all[i - 1]);
+    expect(kinds).toEqual(["charts", "drawing", "preparing", "adding", "saving"]);
+    expect(steps.filter((entry) => entry.startsWith("adding|"))).toEqual(
+      Array.from({ length: visible }, (_, i) => `adding|Agregando gráfica ${i + 1} de ${visible}…`),
+    );
+    await expect(page.locator("[data-pdf-step]")).toHaveCount(0);
   });
 
   test("el informe PDF del mapa de calor lo incluye como imagen", async ({ page }) => {

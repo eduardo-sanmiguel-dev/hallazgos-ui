@@ -2,12 +2,13 @@ import type { ComponentType } from "react";
 import { useEffect } from "react";
 import { createBrowserRouter, Outlet, ScrollRestoration, useLocation } from "react-router-dom";
 import MainLayout from "../features/layout";
-import LoadingLinear from "@shared/components/LoadingLinear";
 import CookieNotice from "@shared/components/CookieNotice";
 import SlowNavigationNotice from "@shared/components/SlowNavigationNotice";
+import NavigationProgress from "@shared/components/NavigationProgress";
 import { sessionLoader } from "./sessionLoader";
 import RouteError from "./RouteError";
 import { importWithRetry } from "@shared/utils/moduleRetry";
+import { useRemoveAppShell } from "@shared/utils/appShell";
 
 // Con señal débil una descarga puede fallar: se reintenta antes de mostrar
 // el error (ver moduleRetry).
@@ -31,6 +32,7 @@ const publicPageTitles: Record<string, string> = {
 
 function RootRoute() {
   const { pathname } = useLocation();
+  useRemoveAppShell();
   useEffect(() => {
     document.title = publicPageTitles[pathname] ?? "HADA";
   }, [pathname]);
@@ -38,6 +40,7 @@ function RootRoute() {
     <>
       <Outlet />
       <CookieNotice />
+      <NavigationProgress />
       <SlowNavigationNotice />
       <ScrollRestoration />
     </>
@@ -53,7 +56,9 @@ export const router = createBrowserRouter([
       currentUrl.pathname !== nextUrl.pathname ||
       currentUrl.searchParams.get("token") !== nextUrl.searchParams.get("token"),
     errorElement: <RouteError />,
-    hydrateFallbackElement: <LoadingLinear />,
+    // Mientras se verifica la sesión sigue a la vista el esqueleto de
+    // index.html (antes, una barra delgada sobre la página en blanco).
+    hydrateFallbackElement: null,
     children: [
       { index: true, lazy: lazyPage(() => import("../page")) },
       {

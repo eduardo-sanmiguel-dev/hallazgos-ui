@@ -107,7 +107,9 @@ test.describe("Gemba Walk: registrar recorrido", () => {
     await expect(dialog).toContainText("1 C y 1 NC");
     await dialog.getByRole("button", { name: "Registrar" }).click();
 
-    await expect(toast(page, "Recorrido registrado correctamente")).toBeVisible();
+    await expect(toast(page, /^Recorrido #\d+ registrado$/)).toBeVisible();
+    // El final conserva el resumen que se confirmó.
+    await expect(toast(page, "2 conceptos: 1 C · 1 NC.")).toBeVisible();
     await expect(page).toHaveURL(/\/gemba-walk$/);
 
     expect(writes).toEqual([
@@ -160,6 +162,33 @@ test.describe("Gemba Walk: registrar recorrido", () => {
     await expect(
       page.getByText("La planta no tiene conceptos de evaluación registrados."),
     ).toBeVisible();
+  });
+
+  test("al elegir la planta muestra la figura del panel mientras carga, no una barra", async ({
+    page,
+  }) => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(
+      (url) => url.pathname.endsWith("/api/v1/gemba-walk/walks/available-events"),
+      async (route) => {
+        await held;
+        await route.fulfill({ json: [calendarEvent(9301, minutesFromNow(5))] });
+      },
+    );
+    await mockGet(page, "/gemba-walk/evaluations", EVALUATIONS);
+
+    await page.goto("/gemba-walk/form");
+    await choosePlant(page);
+
+    const skeleton = page.getByRole("status", { name: "Cargando recorridos de la planta" });
+    await expect(skeleton).toBeVisible();
+    await expect(page.locator("main").getByRole("progressbar")).toHaveCount(0);
+    // Del alto del panel que la reemplaza (~88 px), para que no empuje la página.
+    expect((await skeleton.boundingBox())?.height).toBeGreaterThanOrEqual(80);
+
+    release();
+    await expect(skeleton).toHaveCount(0);
   });
 
   test("quien no es observador no ve el módulo", async ({ page }) => {
@@ -308,7 +337,7 @@ test.describe("Gemba Walk: borrador del recorrido", () => {
       .getByRole("dialog", { name: "Confirmar registro" })
       .getByRole("button", { name: "Registrar" })
       .click();
-    await expect(toast(page, "Recorrido registrado correctamente")).toBeVisible();
+    await expect(toast(page, /^Recorrido #\d+ registrado$/)).toBeVisible();
 
     // Un solo inicio; el registro lleva el comprobante original.
     expect(writes.map(({ path }) => path)).toEqual([
@@ -455,7 +484,7 @@ test.describe("Gemba Walk: borrador del recorrido", () => {
     await expect.poll(async () => (await storedDrafts(page))[0]?.sendState).toBe("pending");
 
     await draftNotice(page).getByRole("button", { name: "Reintentar envío" }).click();
-    await expect(toast(page, "Ya se había registrado (recorrido #777)")).toBeVisible();
+    await expect(toast(page, "Recorrido #777 ya estaba registrado")).toBeVisible();
     expect(requests).toHaveLength(2);
     expect(requests[0].headers()["idempotency-key"]).toBeTruthy();
     expect(requests[1].headers()["idempotency-key"]).toBe(requests[0].headers()["idempotency-key"]);

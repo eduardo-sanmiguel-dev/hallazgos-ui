@@ -233,7 +233,7 @@ test.describe("Borrador de ICS", () => {
     await expect(page.getByRole("button", { name: "Quitar foto" })).toHaveCount(0);
 
     await notice(page).getByRole("button", { name: "Reintentar envío" }).click();
-    await expect(toast(page, "Ya se había guardado (ICS #4321)")).toBeVisible();
+    await expect(toast(page, "ICS #4321 ya estaba registrado")).toBeVisible();
     await expect(page).toHaveURL(/\/ics$/);
     expect(requests).toHaveLength(2);
     expect(requests[1].headers()["idempotency-key"]).toBe(requests[0].headers()["idempotency-key"]);

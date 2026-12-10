@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 
 import { useMutation } from "@tanstack/react-query";
 
-import { Button } from "@mui/material";
 import { styled } from "@mui/material/styles";
 import { Dialog } from "@mui/material";
 import { DialogTitle } from "@mui/material";
@@ -16,7 +15,9 @@ import SaveIcon from "@mui/icons-material/Save";
 import { v4 as uuidv4 } from "uuid";
 import confetti from "canvas-confetti";
 
-import { dataURLtoFile, notify } from "@shared/utils";
+import { dataURLtoFile } from "@shared/utils";
+import { endings, showEnding } from "@shared/utils/endings";
+import { useUserSessionStore } from "@store";
 import { EvidencesService } from "@services";
 
 import ImageORCamera from "@shared/components/ImageORCamera";
@@ -26,6 +27,7 @@ import { useFormDraft } from "@hooks/useFormDraft";
 import DraftNotice from "@shared/components/DraftNotice";
 import { Grid, Paper, TextField } from "@mui/material";
 import { useConfirmDialog } from "@shared/components/ConfirmDialog";
+import MorphButton from "@shared/components/MorphButton";
 import { requiresPhotoEvidence } from "@routes/hallazgos/_constants/mainTypes";
 
 export const BootstrapDialog = styled(Dialog)(({ theme }) => ({
@@ -54,6 +56,24 @@ const celebrateClose = () => {
   });
 };
 
+// El mejor momento: cerró el último hallazgo a su cargo. Dos ráfagas desde
+// los lados, más largas que la de cada cierre (una sola vez, no en cada uno).
+const celebrateAllDone = () => {
+  for (const x of [0.15, 0.85]) {
+    void confetti({
+      particleCount: 90,
+      spread: 75,
+      startVelocity: 45,
+      angle: x < 0.5 ? 60 : 120,
+      ticks: 220,
+      origin: { x, y: 0.8 },
+      zIndex: 2000,
+      disableForReducedMotion: true,
+      colors: ["#1976d2", "#2e7d32", "#ffb300", "#e91e63", "#9c27b0"],
+    });
+  }
+};
+
 interface Props {
   isOpen: boolean;
   handleClose: (refresh?: boolean) => void;
@@ -65,6 +85,7 @@ export default function CloseEvidence({ isOpen, handleClose, idRow, evidenceCurr
   const [image, setImage] = useState<string>("");
   const [attachedFile, setAttachedFile] = useState<File | null>(null);
   const [descriptionSolution, setDescriptionSolution] = useState<string>("");
+  const userId = useUserSessionStore((state) => state.id);
   // La clasificación del hallazgo decide si la foto es obligatoria.
   const isUnsafeBehavior = !requiresPhotoEvidence(evidenceCurrent?.mainType);
   const { confirm, confirmDialog } = useConfirmDialog();
@@ -101,12 +122,21 @@ export default function CloseEvidence({ isOpen, handleClose, idRow, evidenceCurr
     },
     onSuccess: async ({ replayed }) => {
       await draft.settle();
-      notify(
-        replayed ? `Ya se había guardado (hallazgo #${idRow})` : "Hallazgo cerrado correctamente",
-        true,
-      );
+      const ending = endings.evidenceClosed(idRow, replayed);
+      const toastId = showEnding(ending);
       if (!replayed) celebrateClose();
       handleClose(true);
+      // Si era suyo, el aviso dice cuántos le quedan (llega un instante
+      // después; si la consulta falla, el aviso se queda como está).
+      const wasMine = !!userId && !!evidenceCurrent?.responsibles.some(({ id }) => id === userId);
+      if (replayed || !wasMine) return;
+      EvidencesService.countOpenAssigned(userId).then(
+        (open) => {
+          showEnding({ ...ending, detail: endings.openAfterClose(open) }, toastId);
+          if (open === 0) celebrateAllDone();
+        },
+        () => undefined,
+      );
     },
     onError: (error) => draft.settle(error),
     onSettled: () => upload.reset(),
@@ -247,13 +277,14 @@ export default function CloseEvidence({ isOpen, handleClose, idRow, evidenceCurr
             setAttachedFile={setAttachedFile}
             attachedFile={attachedFile}
             uploadProgress={upload.progress}
+            savingLabel="Guardando cierre y avisando por correo…"
             readOnly={isLocked}
           />
         </Grid>
       </DialogContent>
       {/* Con un envío pendiente, las acciones son las del aviso. */}
       <DialogActions sx={{ justifyContent: "center", ...(isLocked && { display: "none" }) }}>
-        <Button
+        <MorphButton
           data-dd-action-name="Guardar cierre del hallazgo"
           // Cerrar es irreversible: se confirma antes de enviar. La
           // confirmación se cierra al aceptar para que se vea el progreso de
@@ -269,12 +300,11 @@ export default function CloseEvidence({ isOpen, handleClose, idRow, evidenceCurr
           }}
           variant="contained"
           loading={isLoading}
-          loadingPosition="start"
           startIcon={<SaveIcon />}
           disabled={isDisabled}
         >
           {isLoading ? "Guardando cierre..." : "Guardar cierre"}
-        </Button>
+        </MorphButton>
       </DialogActions>
       {confirmDialog}
     </BootstrapDialog>

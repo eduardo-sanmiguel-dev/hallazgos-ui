@@ -16,20 +16,20 @@ import { ToggleButton } from "@mui/material";
 import { ToggleButtonGroup } from "@mui/material";
 import { Typography } from "@mui/material";
 import { Button } from "@mui/material";
+import { Skeleton } from "@mui/material";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
 import CheckIcon from "@mui/icons-material/Check";
 import CloseIcon from "@mui/icons-material/Close";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
 import { alpha } from "@mui/material/styles";
-import { toast } from "sonner";
+import { endings, showEnding } from "@shared/utils/endings";
 import dayjs from "@shared/libs/dayjs";
 
 import { GembaWalkEvaluationsService, GembaWalksService } from "@services";
 import { GembaWalkCalendar, GembaWalkEvaluation } from "@interfaces";
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
 import SelectDefault from "@components/SelectDefault";
-import LoadingLinear from "@shared/components/LoadingLinear";
 import { ChecklistSkeleton } from "@shared/components/Skeletons";
 import ErrorState from "@shared/components/ErrorState";
 import DraftNotice from "@shared/components/DraftNotice";
@@ -51,6 +51,7 @@ import {
   eventSummary,
   initialAnswers,
 } from "./_lib/walkDraft";
+import { markJustSaved } from "@shared/utils/justSaved";
 
 // Igual que la API (GEMBA_WALK_TOLERANCE_MINUTES): se puede INICIAR desde el
 // inicio del día hasta 15 minutos después de la hora programada; puede
@@ -258,11 +259,15 @@ const GembaWalkForm = () => {
     },
     onSuccess: async ({ data, replayed }) => {
       await draft.settle();
-      toast.success(
-        replayed
-          ? `Ya se había registrado (recorrido #${data.id})`
-          : "Recorrido registrado correctamente",
+      showEnding(
+        endings.walkRegistered(
+          data.id,
+          { compliant: compliantCount, nonCompliant: nonCompliantCount },
+          replayed,
+        ),
       );
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved("/gemba-walk", data.id, "created");
       router.push("/gemba-walk");
     },
     onError: async (error) => {
@@ -398,9 +403,18 @@ const GembaWalkForm = () => {
             </Grid>
           </Grid>
 
-          {isLoadingPlant && (
-            <Box sx={{ mt: 2 }}>
-              <LoadingLinear />
+          {/* Mientras llegan los recorridos de hoy y los conceptos: la figura del
+              panel para iniciar, que es lo que aparece aquí (antes, una barra
+              delgada y luego el panel empujaba la página). Con un recorrido ya
+              iniciado, el esqueleto va en la sección de evaluación. */}
+          {isLoadingPlant && !started && (
+            <Box
+              component="output"
+              aria-label="Cargando recorridos de la planta"
+              data-plant-skeleton
+              sx={{ display: "block", mt: 2 }}
+            >
+              <Skeleton variant="rounded" height={88} sx={{ borderRadius: 2 }} />
             </Box>
           )}
 

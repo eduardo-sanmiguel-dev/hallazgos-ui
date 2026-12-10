@@ -20,6 +20,7 @@ import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./gemba-walk-zones-form.bones.json";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const LIST_HREF = "/gemba-walk/zones";
 
@@ -65,8 +66,10 @@ const GembaWalkZonesFormPage = () => {
       idCurrent
         ? GembaWalkZonesService.update(idCurrent, payload)
         : GembaWalkZonesService.create(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(idCurrent ? "Zona actualizada correctamente" : "Zona creada correctamente");
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved(LIST_HREF, savedRecordIds(saved, idCurrent), idCurrent ? "updated" : "created");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error),

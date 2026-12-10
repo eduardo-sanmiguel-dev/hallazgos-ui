@@ -3,7 +3,15 @@ import type { Page } from "@playwright/test";
 import { captureWrites } from "./support/api";
 import { expect, test } from "./support/fixtures";
 
-import { pickOption, recordCount, sessionPlants, toast, trackPageErrors } from "./support/ui";
+import {
+  emphases,
+  pickOption,
+  recordCount,
+  sessionPlants,
+  toast,
+  trackEmphasis,
+  trackPageErrors,
+} from "./support/ui";
 
 /** Descripción del hallazgo (campo con contorno, con su etiqueta). */
 const descriptionField = (page: Page) =>
@@ -44,6 +52,16 @@ test.describe("Hallazgos", () => {
       });
       await route.fulfill({ status: 201, json: { id: 999999 } });
     });
+    // De vuelta en la lista, la primera fila (real) se presenta como la
+    // recién creada: la lista la enfatiza.
+    await trackEmphasis(page);
+    let created = false;
+    await page.route("**/api/v1/evidences?*", async (route) => {
+      const response = await route.fetch();
+      const json = (await response.json()) as { data: { id: number }[] };
+      if (created && json.data[0]) json.data[0].id = 999999;
+      await route.fulfill({ response, json });
+    });
 
     await page.goto("/hallazgos/form");
     // Al cargar la sesión el formulario reinicia la planta: se espera antes.
@@ -74,10 +92,18 @@ test.describe("Hallazgos", () => {
       buffer: PNG_1X1,
     });
     await expect(page.locator('[data-error-for="photo"]')).toHaveCount(0);
+    created = true;
     await create.click();
 
     await expect(page).toHaveURL(/\/hallazgos$/);
-    await expect(toast(page, "Hallazgo creado correctamente")).toBeVisible();
+    await expect(toast(page, /^Hallazgo #\d+ registrado$/)).toBeVisible();
+    // Peak-end: el final dice qué sigue (la API avisa por correo).
+    await expect(toast(page, /^Los responsables de .+ recibirán un correo\.$/)).toBeVisible();
+    // El recién creado se enfatiza una vez, con "pop", al terminar de entrar
+    // la pantalla.
+    await expect
+      .poll(() => emphases(page))
+      .toEqual([{ target: "999999", pop: true, whileEntering: false }]);
 
     expect(sent).toHaveLength(1);
     const [{ contentType, body }] = sent;
@@ -121,7 +147,7 @@ test.describe("Hallazgos", () => {
 
     await expect(create).toBeEnabled();
     await create.click();
-    await expect(toast(page, "Hallazgo creado correctamente")).toBeVisible();
+    await expect(toast(page, /^Hallazgo #\d+ registrado$/)).toBeVisible();
 
     const body = String(writes[0].body);
     expect(body).toMatch(/name="priorityDays"\r\n\r\n8\r\n/);
@@ -280,7 +306,7 @@ test.describe("Hallazgos", () => {
     await pickOption(page, "Supervisor");
     await descriptionField(page).fill("Recordar lugar e2e (no se guarda)");
     await page.getByRole("button", { name: "Crear hallazgo" }).click();
-    await expect(toast(page, "Hallazgo creado correctamente")).toBeVisible();
+    await expect(toast(page, /^Hallazgo #\d+ registrado$/)).toBeVisible();
     expect(writes).toHaveLength(1);
 
     // Ligado al usuario con sesión (hay celulares compartidos).

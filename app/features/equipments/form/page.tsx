@@ -28,6 +28,7 @@ import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./equipments-form.bones.json";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const LIST_HREF = "/equipments";
 
@@ -79,8 +80,10 @@ const EquipmentsFormPage = () => {
   const saveMutation = useMutation({
     mutationFn: (payload: Parameters<typeof EquipmentsService.create>[0]) =>
       idCurrent ? EquipmentsService.update(idCurrent, payload) : EquipmentsService.create(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(idCurrent ? "Equipo actualizado correctamente" : "Equipo creado correctamente");
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved(LIST_HREF, savedRecordIds(saved, idCurrent), idCurrent ? "updated" : "created");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error),

@@ -1,6 +1,7 @@
 import { Fragment, MouseEvent, ReactNode, useRef, useState } from "react";
 
-import { usePathname, useRouter } from "@shared/navigation";
+import { useRouter, useTargetPathname } from "@shared/navigation";
+import { preloadOnIntent } from "@shared/utils/routePreload";
 import { useMagnification } from "@hooks/useMagnification";
 
 import { Box } from "@mui/material";
@@ -508,11 +509,13 @@ function NavLink({
   onNavigate?: () => void;
 }) {
   const router = useRouter();
-  const pathname = usePathname();
+  // La que se está abriendo: se marca al instante, no al terminar de cargar.
+  const pathname = useTargetPathname();
 
   return (
     <Tooltip title={link.tooltip || link.title} placement="right">
       <ListItemButton
+        {...preloadOnIntent(link.url)}
         onClick={() => {
           router.push(link.url);
           onNavigate?.();
@@ -541,7 +544,8 @@ function NavGroup({
   onNavigate?: () => void;
 }) {
   const router = useRouter();
-  const pathname = usePathname();
+  // La que se está abriendo: se marca al instante, no al terminar de cargar.
+  const pathname = useTargetPathname();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const groupRef = useRef<HTMLDivElement>(null);
   const openedByUser = useRef(false);
@@ -594,6 +598,7 @@ function NavGroup({
           {group.items.map((item) => (
             <MenuItem
               key={item.url}
+              {...preloadOnIntent(item.url)}
               selected={isLinkSelected(item, pathname)}
               onClick={() => navigate(item.url)}
               sx={{ minHeight: 44 }}
@@ -693,7 +698,8 @@ export const MainListItems = ({
   const email = useUserSessionStore((state) => state.email);
   const eppAccess = useUserSessionStore((state) => state.eppAccess ?? false);
   const hdsOnly = useUserSessionStore((state) => state.hdsOnly ?? false);
-  const pathname = usePathname();
+  // La que se está abriendo: se marca al instante, no al terminar de cargar.
+  const pathname = useTargetPathname();
 
   const isAdmin = role === ROLE_ADMINISTRADOR;
 

@@ -1,7 +1,8 @@
 import { ReactNode, useEffect, useState } from "react";
 
 import Link from "@shared/components/AppLink";
-import { usePathname } from "@shared/navigation";
+import { usePathname, useTargetPathname } from "@shared/navigation";
+import { preloadWhenIdle } from "@shared/utils/routePreload";
 
 import { Box } from "@mui/material";
 import { ButtonBase } from "@mui/material";
@@ -10,6 +11,7 @@ import { Paper } from "@mui/material";
 import { Typography } from "@mui/material";
 import { useMediaQuery } from "@mui/material";
 import { alpha } from "@mui/material/styles";
+import { squashOnPress } from "@shared/utils/squash";
 import type { Theme } from "@mui/material/styles";
 import AddIcon from "@mui/icons-material/Add";
 import SpaceDashboardIcon from "@mui/icons-material/SpaceDashboard";
@@ -213,10 +215,22 @@ export function useBottomNavVisible() {
 // formularios y con el teclado abierto; los diálogos (también a pantalla
 // completa) quedan por encima y la cubren.
 export default function MobileBottomNav() {
-  const pathname = usePathname();
+  // La que se está abriendo: se marca al instante, no al terminar de cargar.
+  const pathname = useTargetPathname();
   const isKeyboardOpen = useKeyboardOpen();
   const ctx = useRouteAccessContext();
   const isVisible = useBottomNavVisible();
+
+  // Sus pantallas se descargan con el teléfono libre: al tocarlas ya están.
+  const preloadKey = isVisible
+    ? [...bottomNavDestinations(ctx).map((destination) => destination.url), NEW_EVIDENCE_PATH].join(
+        " ",
+      )
+    : "";
+  useEffect(() => {
+    if (!preloadKey) return;
+    return preloadWhenIdle(preloadKey.split(" "));
+  }, [preloadKey]);
 
   if (!isVisible) return null;
 
@@ -292,6 +306,13 @@ export default function MobileBottomNav() {
                 height: 60,
                 boxShadow: `0 6px 16px ${alpha(theme.palette.primary.main, 0.45)}`,
                 border: `4px solid ${theme.palette.background.paper}`,
+                // Se aplasta bajo el dedo: con guantes o al sol, el ripple solo
+                // casi no se nota. Al soltar abre el formulario sin esperar.
+                ...squashOnPress(
+                  theme.transitions.create(["background-color", "box-shadow", "border-color"], {
+                    duration: theme.transitions.duration.short,
+                  }),
+                ),
               })}
             >
               <AddIcon sx={{ fontSize: 30 }} />

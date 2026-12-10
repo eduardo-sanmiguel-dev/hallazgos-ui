@@ -6,7 +6,9 @@ import { useMutation } from "@tanstack/react-query";
 
 import { useRouter, useSearchParams } from "@shared/navigation";
 
+import { Box } from "@mui/material";
 import { Grid } from "@mui/material";
+import { LinearProgress } from "@mui/material";
 import { Button } from "@mui/material";
 import AddAPhotoIcon from "@mui/icons-material/AddAPhoto";
 import SimCardDownloadIcon from "@mui/icons-material/SimCardDownload";
@@ -24,6 +26,8 @@ import { useEvidences, useRestoredPlantId, useTableSort } from "@hooks";
 import { sortSummary } from "@shared/utils/tableSort";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
+import PullToRefresh from "@shared/components/PullToRefresh";
+import { useBottomNavVisible } from "@shared/components/MobileBottomNav";
 import { EvidencesService } from "@services";
 import listBones from "./hallazgos-list.bones.json";
 
@@ -133,6 +137,7 @@ export default function HallazgosPage() {
     refresh: getData,
     evidences,
     isLoading,
+    filtersPending,
     isError,
     countEvidence,
     page,
@@ -142,6 +147,7 @@ export default function HallazgosPage() {
   } = useEvidences(filters, sort.sort);
 
   const router = useRouter();
+  const bottomNavVisible = useBottomNavVisible();
 
   // El Excel pide planta y período en un diálogo (se monta al abrirlo, con
   // los filtros vigentes de la lista).
@@ -179,16 +185,21 @@ export default function HallazgosPage() {
   }
 
   return (
-    <>
+    // En celular, jalar hacia abajo desde arriba es lo mismo que "Actualizar".
+    <PullToRefresh onRefresh={getData} refreshing={isLoading}>
       <PageHeader title="Hallazgos">
-        <Button
-          data-dd-action-name="Crear hallazgo"
-          variant="contained"
-          startIcon={<AddAPhotoIcon />}
-          onClick={() => router.push("/hallazgos/form")}
-        >
-          Crear hallazgo
-        </Button>
+        {/* Con la barra inferior a la vista, su «Nuevo» es la única acción
+            principal (antes, dos botones verdes que hacían lo mismo). */}
+        {!bottomNavVisible && (
+          <Button
+            data-dd-action-name="Crear hallazgo"
+            variant="contained"
+            startIcon={<AddAPhotoIcon />}
+            onClick={() => router.push("/hallazgos/form")}
+          >
+            Crear hallazgo
+          </Button>
+        )}
         <RefreshButton onClick={() => getData()} />
         <Button
           variant="outlined"
@@ -242,23 +253,43 @@ export default function HallazgosPage() {
               onRetry={getData}
             />
           ) : (
-            <BoneSkeleton name="hallazgos-list" bones={listBones} loading={isLoading}>
-              <TableEvidences
-                rows={evidences}
-                getData={getData}
-                page={page}
-                setPage={setPage}
-                rowsPerPage={rowsPerPage}
-                setRowsPerPage={setRowsPerPage}
-                countEvidence={countEvidence}
-                openEvidenceId={linkedEvidenceId}
-                onCloseLinkedEvidence={() => setLinkedEvidenceId(0)}
-                sorting={sort}
-              />
-            </BoneSkeleton>
+            // Doherty: al cambiar un filtro la consulta espera 400 ms (una sola
+            // por varias opciones seguidas) y la lista no cambiaba hasta el
+            // esqueleto. Desde el primer momento se ve que se va a actualizar.
+            <Box
+              data-list-updating={filtersPending || undefined}
+              aria-busy={filtersPending}
+              sx={{
+                position: "relative",
+                opacity: filtersPending ? 0.55 : 1,
+                transition: "opacity 120ms ease-out",
+              }}
+            >
+              {filtersPending && (
+                // Encima, sin mover la lista.
+                <LinearProgress
+                  aria-label="Actualizando la lista"
+                  sx={{ position: "absolute", top: -8, left: 0, right: 0, zIndex: 1 }}
+                />
+              )}
+              <BoneSkeleton name="hallazgos-list" bones={listBones} loading={isLoading}>
+                <TableEvidences
+                  rows={evidences}
+                  getData={getData}
+                  page={page}
+                  setPage={setPage}
+                  rowsPerPage={rowsPerPage}
+                  setRowsPerPage={setRowsPerPage}
+                  countEvidence={countEvidence}
+                  openEvidenceId={linkedEvidenceId}
+                  onCloseLinkedEvidence={() => setLinkedEvidenceId(0)}
+                  sorting={sort}
+                />
+              </BoneSkeleton>
+            </Box>
           )}
         </Grid>
       </Grid>
-    </>
+    </PullToRefresh>
   );
 }

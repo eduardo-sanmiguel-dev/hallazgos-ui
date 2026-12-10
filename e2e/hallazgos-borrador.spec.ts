@@ -291,7 +291,7 @@ test.describe("Borrador de nuevo hallazgo", () => {
     await expect(page.getByRole("button", { name: "Quitar foto" })).toHaveCount(0);
   });
 
-  test("reintentar un envío que ya había llegado: 'Ya se había guardado (hallazgo #N)' y se borra el borrador", async ({
+  test("reintentar un envío que ya había llegado: 'Hallazgo #N ya estaba registrado' y se borra el borrador", async ({
     page,
   }) => {
     const requests = await pendingDraft(page, (route) =>
@@ -308,7 +308,7 @@ test.describe("Borrador de nuevo hallazgo", () => {
 
     await notice(page).getByRole("button", { name: "Reintentar envío" }).click();
 
-    await expect(toast(page, "Ya se había guardado (hallazgo #555)")).toBeVisible();
+    await expect(toast(page, "Hallazgo #555 ya estaba registrado")).toBeVisible();
     await expect(page).toHaveURL(/\/hallazgos$/);
     expect(requests).toHaveLength(2);
     // Misma clave: el API reconoce el envío y no duplica.
@@ -331,7 +331,7 @@ test.describe("Borrador de nuevo hallazgo", () => {
 
     await notice(page).getByRole("button", { name: "Reintentar envío" }).click();
 
-    await expect(toast(page, "Hallazgo creado correctamente")).toBeVisible();
+    await expect(toast(page, /^Hallazgo #\d+ registrado$/)).toBeVisible();
     await expect(page).toHaveURL(/\/hallazgos$/);
     expect(requests).toHaveLength(2);
     // Pasado el tiempo del guardado automático, sigue sin borrador.
@@ -346,7 +346,7 @@ test.describe("Borrador de nuevo hallazgo", () => {
 
     await notice(page).getByRole("button", { name: "Reintentar envío" }).click();
 
-    await expect(toast(page, "Hallazgo creado correctamente")).toBeVisible();
+    await expect(toast(page, /^Hallazgo #\d+ registrado$/)).toBeVisible();
     expect(requests[1].headers()["idempotency-key"]).toBe(requests[0].headers()["idempotency-key"]);
     // La foto viaja en el reintento (recuperada del borrador).
     expect(String(requests[1].postData())).toMatch(/name="file"; filename=/);
@@ -383,7 +383,7 @@ test.describe("Borrador de nuevo hallazgo", () => {
     ]);
     await description(page).fill("Corto");
     await createButton(page).click();
-    await expect(toast(page, "Hallazgo creado correctamente")).toBeVisible();
+    await expect(toast(page, /^Hallazgo #\d+ registrado$/)).toBeVisible();
     expect(next[0].headers()["idempotency-key"]).not.toBe(requests[0].headers()["idempotency-key"]);
   });
 

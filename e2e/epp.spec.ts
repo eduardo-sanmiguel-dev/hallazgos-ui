@@ -218,7 +218,8 @@ test.describe("EPP: entregas", () => {
       },
     });
     // Al guardar se avisa y el diálogo se cierra.
-    await expect(toast(page, "Entrega de EPP registrada correctamente")).toBeVisible();
+    await expect(toast(page, "Entrega de EPP registrada")).toBeVisible();
+    await expect(toast(page, "2 equipos, 2 piezas en total.")).toBeVisible();
     await expect(dialog).toBeHidden();
     await page.waitForLoadState("networkidle");
     expect(listRequests).toEqual([]);

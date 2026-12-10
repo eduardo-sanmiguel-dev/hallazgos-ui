@@ -106,9 +106,9 @@ test.describe("Errores del API", () => {
 
     await page.locator("[data-sonner-toast]").getByRole("button", { name: "Reintentar" }).click();
 
-    await expect(toast(page, "ICS creado correctamente")).toBeVisible();
-    // Título de `notify` sin espacios dentro de los signos (M8).
-    await expect(toast(page, "¡Correcto!")).toBeVisible();
+    await expect(toast(page, /^ICS #\d+ registrado$/)).toBeVisible();
+    // Peak-end: el final dice qué se guardó y qué sigue (antes "¡Correcto!").
+    await expect(toast(page, "Ya aparece en la lista de ICS.")).toBeVisible();
     expect(requests).toHaveLength(2);
     const [first, retry] = requests;
     const key = first.headers()["idempotency-key"];
@@ -141,7 +141,7 @@ test.describe("Errores del API", () => {
     await saveButton(page).click();
 
     await expect(toast(page, "Confirmando envío")).toBeVisible();
-    await expect(toast(page, "ICS creado correctamente")).toBeVisible();
+    await expect(toast(page, /^ICS #\d+ registrado$/)).toBeVisible();
     expect(requests).toHaveLength(2);
     expect(requests[1].headers()["idempotency-key"]).toBe(requests[0].headers()["idempotency-key"]);
   });

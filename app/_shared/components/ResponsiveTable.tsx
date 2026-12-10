@@ -15,6 +15,9 @@ import { StyledTableCell, StyledTableRow } from "./TableDefault";
 import TableDefaultServer, { TableBodyState, type ServerPagination } from "./TableDefaultServer";
 import TablePaginationActions from "./TablePaginationActions";
 import type { TableSortControl } from "@hooks/useTableSort";
+import { useStaggerNewItems } from "@hooks/useStaggerNewItems";
+import { useEmphasizeJustSaved } from "@hooks/useEmphasizeJustSaved";
+import { usePathname } from "@shared/navigation";
 
 export interface ResponsiveColumn<T> {
   id: string;
@@ -64,6 +67,10 @@ export default function ResponsiveTable<T>({
   sorting,
 }: ResponsiveTableProps<T>) {
   const isPhone = useMediaQuery((theme: Theme) => theme.breakpoints.down("sm"));
+  // Al volver de su formulario, lo recién creado o editado se enfatiza.
+  useEmphasizeJustSaved(usePathname(), rows.map(getRowKey), {
+    ready: !pagination.isFetching,
+  });
 
   if (!isPhone) {
     const tableColumns = columns.filter((column) => !column.hideInTable);
@@ -81,7 +88,7 @@ export default function ResponsiveTable<T>({
         sorting={sorting}
         sortKeys={tableColumns.map((column) => column.sortKey)}
         paintRows={(row: T) => (
-          <StyledTableRow key={getRowKey(row)}>
+          <StyledTableRow key={getRowKey(row)} data-row-key={getRowKey(row)}>
             {tableColumns.map((column) => (
               <StyledTableCell
                 key={column.id}
@@ -137,6 +144,7 @@ function CardList<T>({
   const titleColumns = columns.filter((column) => column.card === "title");
   const subtitleColumns = columns.filter((column) => column.card === "subtitle");
   const fieldColumns = columns.filter((column) => !column.card || column.card === "field");
+  const listRef = useStaggerNewItems<HTMLUListElement>(rows);
 
   return (
     <Box aria-busy={isFetching}>
@@ -152,13 +160,20 @@ function CardList<T>({
         </Paper>
       ) : (
         <Stack
+          ref={listRef}
           component="ul"
           aria-label={ariaLabel}
           spacing={1.5}
           sx={{ listStyle: "none", m: 0, p: 0 }}
         >
           {rows.map((row) => (
-            <Paper key={getRowKey(row)} component="li" variant="outlined" sx={{ p: 2 }}>
+            <Paper
+              key={getRowKey(row)}
+              data-row-key={getRowKey(row)}
+              component="li"
+              variant="outlined"
+              sx={{ p: 2 }}
+            >
               {titleColumns.map((column) => (
                 <Typography
                   key={column.id}

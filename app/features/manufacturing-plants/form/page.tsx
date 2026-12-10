@@ -19,6 +19,7 @@ import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./manufacturing-plants-form.bones.json";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const LIST_HREF = "/manufacturing-plants";
 
@@ -82,8 +83,10 @@ const ManufacturingPlantsFormPage = () => {
       idCurrent
         ? ManufacturingPlantsService.update(idCurrent, payload)
         : ManufacturingPlantsService.create(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(idCurrent ? "Planta actualizada correctamente" : "Planta creada correctamente");
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved(LIST_HREF, savedRecordIds(saved, idCurrent), idCurrent ? "updated" : "created");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error),

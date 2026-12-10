@@ -32,6 +32,7 @@ import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./employees-form.bones.json";
 import { NUMERIC_INPUT } from "@shared/utils/inputModes";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const LIST_HREF = "/employees";
 
@@ -106,10 +107,12 @@ const EmployeesFormPage = () => {
   const saveMutation = useMutation({
     mutationFn: (payload: Parameters<typeof EmployeesService.create>[0]) =>
       idCurrent ? EmployeesService.update(idCurrent, payload) : EmployeesService.create(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(
         idCurrent ? "Colaborador actualizado correctamente" : "Colaborador creado correctamente",
       );
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved(LIST_HREF, savedRecordIds(saved, idCurrent), idCurrent ? "updated" : "created");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error, EMPLOYEE_API_FIELDS),

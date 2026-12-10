@@ -9,6 +9,7 @@ interface Props {
   setAttachedFile: (file: File | null) => void;
   attachedFile: File | null;
   uploadProgress?: number | null;
+  savingLabel?: string;
   readOnly?: boolean;
 }
 
@@ -19,11 +20,13 @@ const ImageORCamera = ({
   setAttachedFile,
   attachedFile,
   uploadProgress,
+  savingLabel,
   readOnly,
 }: Props) => (
   <PhotoCapture
     file={attachedFile}
     uploadProgress={uploadProgress}
+    savingLabel={savingLabel}
     readOnly={readOnly}
     onChange={(file) => {
       setImage("");

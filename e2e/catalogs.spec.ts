@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 
 import { captureWrites, editingId, mockGet } from "./support/api";
 import { expect, test } from "./support/fixtures";
-import { pickOption, toast, trackPageErrors } from "./support/ui";
+import { emphases, pickOption, toast, trackEmphasis, trackPageErrors } from "./support/ui";
 
 // Altas y ediciones de catálogos. Las escrituras se interceptan (ver
 // captureWrites): se valida lo que el UI envía, sin tocar la base.
@@ -160,6 +160,7 @@ for (const catalog of CATALOGS) {
     test("edita un registro desde la tabla (sin guardar)", async ({ page }) => {
       const errors = trackPageErrors(page);
       const writes = await captureWrites(page);
+      await trackEmphasis(page);
 
       await page.goto(catalog.route);
       await page.getByRole("button", { name: "Editar" }).first().click();
@@ -174,6 +175,11 @@ for (const catalog of CATALOGS) {
 
       await saveButton(page).click();
       await expect(toast(page, catalog.updatedToast)).toBeVisible();
+      // Change blindness: al volver, su fila destella (sin "pop": no es nueva).
+      await expect(page).toHaveURL(new RegExp(`${catalog.route}$`));
+      await expect
+        .poll(() => emphases(page))
+        .toContainEqual(expect.objectContaining({ target: String(id), pop: false }));
 
       expect(writes).toEqual([
         {

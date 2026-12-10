@@ -15,7 +15,17 @@ export const SHARED_EVIDENCE_NAMES = {
   container: "evidence-card",
   title: "evidence-title",
   status: "evidence-status",
+  /** La miniatura de una foto crece hasta ser el visor (y vuelve al cerrar). */
+  photo: "evidence-photo",
 } as const;
+
+/** Miniatura de la foto `index` en el detalle (`data-photo-index`). */
+export const findPhotoThumb = (index: number, root: ParentNode = document) =>
+  root.querySelector<HTMLElement>(`[data-photo-index="${index}"]`);
+
+/** El visor de fotos abierto (`data-photo-viewer`). */
+export const findPhotoViewer = (root: ParentNode = document) =>
+  root.querySelector<HTMLElement>("[data-photo-viewer]");
 
 /** Elementos que viajan desde la tarjeta o fila (`origin` o su ancestro). */
 export function evidenceSharedElements(origin: Element | null | undefined): SharedElements {

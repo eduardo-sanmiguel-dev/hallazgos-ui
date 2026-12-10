@@ -11,6 +11,8 @@ export const StyledTableCell = styled(TableCell)(({ theme }) => ({
     backgroundColor: primarySoftBackground(theme),
     color: primaryTextColor(theme),
     borderBottom: primaryAccentBorder(theme),
+    // Encabezado ordenable: la celda entera es el blanco (ver SortableHeader).
+    "&:has(> .MuiTableSortLabel-root)": { position: "relative" },
   },
   [`&.${tableCellClasses.body}`]: {
     fontSize: 14,

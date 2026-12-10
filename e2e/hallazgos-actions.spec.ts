@@ -2,7 +2,19 @@ import type { Page } from "@playwright/test";
 
 import { captureWrites, mockGet } from "./support/api";
 import { expect, test } from "./support/fixtures";
-import { openFilters, pickOption, toast, trackPageErrors } from "./support/ui";
+import {
+  emphases,
+  touchDrag,
+  namesLeft,
+  openFilters,
+  pickOption,
+  recordSharedNames,
+  sharedSnapshots as snapshots,
+  toast,
+  trackEmphasis,
+  trackPageErrors,
+  waitForDialogGrow,
+} from "./support/ui";
 
 // Acciones sobre hallazgos de la tabla: detalle, comentarios, en progreso,
 // cierre, reasignación y cancelación. La lista (GET /evidences) viene con
@@ -177,19 +189,30 @@ test.describe("Hallazgos: acciones", () => {
   });
 
   // Mismos colores de estatus en todo el sistema (EVIDENCE_STATUS_COLOR):
-  // ámbar, azul, verde y gris; el chip lleva texto blanco.
+  // ámbar, azul, verde y gris. Von Restorff: los que piden acción, rellenos
+  // con texto blanco; los ya resueltos (83 %), con borde e ícono de su color.
   test("cada estatus con su color en la tabla y un círculo en el filtro", async ({ page }) => {
     await openList(page);
-    const expected: [number, string, string][] = [
+    const strong: [number, string, string][] = [
       [9001, "Abierto", "rgb(180, 83, 9)"],
       [9002, "En progreso", "rgb(29, 78, 216)"],
-      [9003, "Cerrado", "rgb(21, 128, 61)"],
-      [9004, "Cancelado", "rgb(107, 114, 128)"],
     ];
-    for (const [id, status, color] of expected) {
+    for (const [id, status, color] of strong) {
       const chip = rowOf(page, id).locator(".MuiChip-root").filter({ hasText: status });
       await expect(chip).toHaveCSS("background-color", color);
       await expect(chip).toHaveCSS("color", "rgb(255, 255, 255)");
+    }
+    const soft: [number, string, string][] = [
+      [9003, "Cerrado", "rgb(21, 128, 61)"],
+      [9004, "Cancelado", "rgb(107, 114, 128)"],
+    ];
+    for (const [id, status, color] of soft) {
+      const chip = rowOf(page, id).locator(".MuiChip-root").filter({ hasText: status });
+      await expect(chip).toHaveAttribute("data-status-emphasis", "soft");
+      await expect(chip).toHaveCSS("border-top-color", color);
+      await expect(chip.locator(".MuiChip-icon")).toHaveCSS("color", color);
+      await expect(chip).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(chip).not.toHaveCSS("color", "rgb(255, 255, 255)");
     }
 
     await openFilters(page);
@@ -364,7 +387,9 @@ test.describe("Hallazgos: acciones", () => {
         .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0);
     const solution = page.getByRole("dialog", { name: "Foto de la solución" });
     await expect.poll(() => loaded(solution)).toBe(true);
-    await expect(solution.getByText("Cargando foto…")).toHaveCount(0);
+    // Las demás fotos de la tira se precargan fuera de la vista (aria-hidden):
+    // el aviso que cuenta es el de la foto a la vista.
+    await expect(solution.getByRole("status")).toHaveCount(0);
 
     // La siguiente no ha llegado: se avisa y no queda la anterior a la vista
     // bajo el título nuevo.
@@ -375,7 +400,7 @@ test.describe("Hallazgos: acciones", () => {
     expect(await loaded(progress)).toBe(false);
     release();
     await expect.poll(() => loaded(progress)).toBe(true);
-    await expect(progress.getByText("Cargando foto…")).toHaveCount(0);
+    await expect(progress.getByRole("status")).toHaveCount(0);
 
     // La del hallazgo no se pudo bajar.
     await page.getByRole("button", { name: "Foto anterior" }).click();
@@ -402,7 +427,7 @@ test.describe("Hallazgos: acciones", () => {
     });
     await expect(dialog.getByAltText("Vista previa de la evidencia")).toBeVisible();
     await save.click();
-    await expect(toast(page, "Estatus actualizado a En progreso")).toBeVisible();
+    await expect(toast(page, /^Hallazgo #\d+ en progreso$/)).toBeVisible();
 
     expect(writes).toHaveLength(1);
     expect(writes[0].path).toBe("/evidences/process/9001");
@@ -429,11 +454,118 @@ test.describe("Hallazgos: acciones", () => {
     // Cerrar es irreversible: primero se confirma.
     expect(writes).toEqual([]);
     await confirmClose(page, 9001).click();
-    await expect(toast(page, "Hallazgo cerrado correctamente")).toBeVisible();
+    await expect(toast(page, /^Hallazgo #\d+ cerrado$/)).toBeVisible();
 
     expect(writes).toHaveLength(1);
     expect(writes[0].path).toBe("/evidences/solution/9001");
     expect(String(writes[0].body)).toContain("E2E se habló con el equipo");
+  });
+
+  test("el cierre no dice cuántos quedan si el hallazgo no era de quien lo cierra", async ({
+    page,
+  }) => {
+    await captureWrites(page);
+    const counts: string[] = [];
+    await openList(page, { asSupervisor: true });
+    page.on("request", (request) => {
+      if (request.url().includes("responsibleIds=")) counts.push(request.url());
+    });
+    await (
+      await openActions(page, 9001)
+    )
+      .getByRole("menuitem", { name: "Cerrar hallazgo" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: /^Cerrar hallazgo #\d+/ });
+    await dialog.locator("#description-multiline-solution").fill("E2E se habló con el equipo");
+    await dialog.getByRole("button", { name: "Guardar cierre" }).click();
+    await confirmClose(page, 9001).click();
+    await expect(toast(page, "Hallazgo #9001 cerrado")).toBeVisible();
+    await expect(toast(page, "Quedó registrado con su solución.")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(counts).toEqual([]);
+  });
+
+  // Peak-end: cerrar uno de los suyos dice cuántos le quedan; el último es
+  // el mejor momento y se celebra más.
+  for (const [open, detail] of [
+    [2, "Te quedan 2 hallazgos abiertos a tu cargo."],
+    [1, "Te queda 1 hallazgo abierto a tu cargo."],
+    [0, "Ya no tienes hallazgos abiertos a tu cargo."],
+  ] as const) {
+    test(`cerrar uno de los suyos dice cuántos le quedan (${open})`, async ({ page }) => {
+      await captureWrites(page);
+      await openList(page, {
+        asSupervisor: true,
+        data: [
+          evidence(9001, {
+            mainType: { name: "Comportamiento inseguro", requiresEvidence: false },
+            responsibles: [{ ...SUPERVISOR }],
+          }),
+        ],
+      });
+      const counts: URL[] = [];
+      await page.route(/\/evidences\?.*responsibleIds=/, (route) => {
+        counts.push(new URL(route.request().url()));
+        return route.fulfill({ json: { data: [], count: open } });
+      });
+      await (
+        await openActions(page, 9001)
+      )
+        .getByRole("menuitem", { name: "Cerrar hallazgo" })
+        .click();
+      const dialog = page.getByRole("dialog", { name: /^Cerrar hallazgo #\d+/ });
+      await dialog.locator("#description-multiline-solution").fill("E2E se habló con el equipo");
+      await dialog.getByRole("button", { name: "Guardar cierre" }).click();
+      await confirmClose(page, 9001).click();
+
+      await expect(toast(page, "Hallazgo #9001 cerrado")).toBeVisible();
+      await expect(toast(page, detail)).toBeVisible();
+      expect(counts).toHaveLength(1);
+      expect(Object.fromEntries(counts[0].searchParams)).toMatchObject({
+        limit: "1",
+        responsibleIds: String(SUPERVISOR.id),
+        statuses: "Abierto,En progreso",
+      });
+      // Un solo aviso: el conteo actualiza el de cierre, no agrega otro.
+      await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
+    });
+  }
+
+  test("si falla el conteo, el cierre se queda como está y sin aviso de error", async ({
+    page,
+  }) => {
+    await captureWrites(page);
+    await openList(page, {
+      asSupervisor: true,
+      data: [
+        evidence(9001, {
+          mainType: { name: "Comportamiento inseguro", requiresEvidence: false },
+          responsibles: [{ ...SUPERVISOR }],
+        }),
+      ],
+    });
+    let asked = false;
+    await page.route(/\/evidences\?.*responsibleIds=/, (route) => {
+      asked = true;
+      return route.fulfill({
+        status: 500,
+        json: { statusCode: 500, code: "INTERNAL_ERROR", message: "Error", error: "Error" },
+      });
+    });
+    await (
+      await openActions(page, 9001)
+    )
+      .getByRole("menuitem", { name: "Cerrar hallazgo" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: /^Cerrar hallazgo #\d+/ });
+    await dialog.locator("#description-multiline-solution").fill("E2E se habló con el equipo");
+    await dialog.getByRole("button", { name: "Guardar cierre" }).click();
+    await confirmClose(page, 9001).click();
+
+    await expect.poll(() => asked).toBe(true);
+    await expect(toast(page, "Quedó registrado con su solución.")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(1);
   });
 
   test("un supervisor cierra una condición con imagen (sin guardar)", async ({ page }) => {
@@ -456,7 +588,7 @@ test.describe("Hallazgos: acciones", () => {
     await expect(dialog.getByAltText("Vista previa de la evidencia")).toBeVisible();
     await dialog.getByRole("button", { name: "Guardar cierre" }).click();
     await confirmClose(page, 9002).click();
-    await expect(toast(page, "Hallazgo cerrado correctamente")).toBeVisible();
+    await expect(toast(page, /^Hallazgo #\d+ cerrado$/)).toBeVisible();
     expect(String(writes[0].body)).toMatch(/filename="[0-9a-f-]{36}-solution\.png"/);
   });
 
@@ -516,6 +648,53 @@ test.describe("Hallazgos: acciones", () => {
     await expect(confirm).toHaveCount(0);
     await expect(dialog.locator("#description-multiline-solution")).toHaveValue("E2E todavía no");
     expect(writes).toEqual([]);
+  });
+
+  // Change blindness: tras una acción la fila cambiaba en su lugar sin
+  // señal, o desaparecía si ya no cumplía los filtros.
+  const reassignTo = async (page: Page, id: number) => {
+    await (await openActions(page, id)).getByRole("menuitem", { name: "Reasignar" }).click();
+    const dialog = page.getByRole("dialog", { name: "Reasignar responsables" });
+    await pickOption(page, "Responsable", OTHER.name);
+    await dialog.getByRole("button", { name: "Guardar" }).click();
+    await expect(toast(page, "Responsables reasignados correctamente")).toBeVisible();
+  };
+
+  test("tras una acción, la fila del hallazgo destella al recargar", async ({ page }) => {
+    await captureWrites(page);
+    await trackEmphasis(page);
+    await openList(page);
+    await reassignTo(page, 9001);
+
+    await expect
+      .poll(() => emphases(page))
+      .toEqual([{ target: "9001", pop: false, whileEntering: false }]);
+    await expect(page.getByText("ya no aparece con los filtros aplicados")).toHaveCount(0);
+  });
+
+  test("si tras la acción ya no aparece con los filtros, lo dice y ofrece verlo", async ({
+    page,
+  }) => {
+    await captureWrites(page);
+    await trackEmphasis(page);
+    await openList(page);
+    // La recarga ya no lo trae (p. ej. filtro "Abierto" y pasó a otro estatus).
+    await mockGet(page, "/evidences", {
+      count: 11,
+      data: EVIDENCES.filter((evidence) => evidence.id !== 9001),
+    });
+    await reassignTo(page, 9001);
+
+    const notice = toast(page, "El hallazgo #9001 ya no aparece con los filtros aplicados");
+    await expect(notice).toBeVisible();
+    expect(await emphases(page)).toEqual([]);
+
+    await page
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "ya no aparece" })
+      .getByRole("button", { name: "Ver" })
+      .click();
+    await expect(page).toHaveURL(/\/hallazgos\?evidenceId=9001$/);
   });
 
   test("reasigna responsables (sin guardar)", async ({ page }) => {
@@ -627,6 +806,38 @@ test.describe("Hallazgos: acciones", () => {
     }
   });
 
+  test("lo vencido se aísla: junto al estatus y con marca roja en la fila", async ({ page }) => {
+    await openList(page);
+    const overdue = rowOf(page, 9001);
+    await expect(overdue).toHaveAttribute("data-overdue", "true");
+    const statusCell = overdue.getByRole("cell").filter({ hasText: "Abierto" });
+    await expect(statusCell.getByText("Vencido hace 7 días")).toBeVisible();
+    await expect(overdue.locator("> :first-child")).toHaveCSS("box-shadow", /inset/);
+    // Una sola marca, en la orilla (no también en la primera celda de datos).
+    await expect(overdue.locator("> :nth-child(2)")).toHaveCSS("box-shadow", "none");
+    // Sin repetir «Vencido» ni un tiempo restante negativo en la columna de plazo.
+    await expect(overdue.getByText("Vencido", { exact: true })).toHaveCount(0);
+    await expect(overdue).not.toContainText("Tiempo restante: -");
+
+    // A tiempo, cerrado y cancelado: sin marca.
+    for (const id of [9002, 9003, 9004]) {
+      await expect(rowOf(page, id)).not.toHaveAttribute("data-overdue");
+      await expect(rowOf(page, id).locator("> :first-child")).toHaveCSS("box-shadow", "none");
+    }
+  });
+
+  test("la acción de cada fila mide 40 px (Fitts: antes 34, al final de la fila)", async ({
+    page,
+  }) => {
+    await openList(page);
+    for (const name of ["Acciones del hallazgo 9001", "Ver detalles del hallazgo 9003"]) {
+      const box = await page.getByRole("button", { name }).boundingBox();
+      // ~40 (la fila puede entrar con una escala que redondea a 39.8).
+      expect(box?.width).toBeGreaterThan(39);
+      expect(box?.height).toBeGreaterThan(39);
+    }
+  });
+
   test("un hallazgo cerrado muestra la duración exacta junto a la resolución", async ({ page }) => {
     await openList(page);
 
@@ -735,6 +946,37 @@ test.describe("Hallazgos en celular", () => {
     expect(errors).toEqual([]);
   });
 
+  test("una sola acción principal: «Nuevo» de la barra; las tarjetas, con borde", async ({
+    page,
+  }) => {
+    await openList(page);
+    await expect(page.getByRole("button", { name: "Crear hallazgo" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Nuevo hallazgo" })).toBeVisible();
+    const start = card(page, 9001).getByRole("button", { name: "Iniciar" });
+    await expect(start).toHaveClass(/MuiButton-outlined/);
+    // Sin relleno verde: texto de color sobre el fondo de la tarjeta.
+    await expect(start).not.toHaveCSS("color", "rgb(255, 255, 255)");
+    const [buttonBg, cardBg] = await Promise.all([
+      start.evaluate((element) => getComputedStyle(element).backgroundColor),
+      card(page, 9001).evaluate((element) => getComputedStyle(element).backgroundColor),
+    ]);
+    expect(buttonBg).toBe(cardBg);
+  });
+
+  test("la tarjeta vencida lleva borde rojo a la izquierda; las demás no", async ({ page }) => {
+    await openList(page);
+    const overdue = card(page, 9001);
+    await expect(overdue).toHaveAttribute("data-overdue", "true");
+    await expect(overdue).toHaveCSS("border-left-width", "4px");
+    await expect(card(page, 9002)).not.toHaveAttribute("data-overdue");
+    await expect(card(page, 9002)).toHaveCSS("border-left-width", "1px");
+    const [red, other] = await Promise.all([
+      overdue.evaluate((element) => getComputedStyle(element).borderLeftColor),
+      card(page, 9002).evaluate((element) => getComputedStyle(element).borderLeftColor),
+    ]);
+    expect(red).not.toBe(other);
+  });
+
   test("la acción principal abre su diálogo a pantalla completa (Iniciar y Cerrar)", async ({
     page,
   }) => {
@@ -744,6 +986,8 @@ test.describe("Hallazgos en celular", () => {
     await card(page, 9001).getByRole("button", { name: "Iniciar" }).click();
     const start = page.getByRole("dialog", { name: "Iniciar hallazgo #9001" });
     await expect(start).toBeVisible();
+    // Crece desde el botón: se mide ya completo.
+    await waitForDialogGrow(page);
     expect((await start.boundingBox())?.width).toBe(390);
     await start.getByRole("button", { name: "Cerrar" }).click();
     await expect(start).toHaveCount(0);
@@ -758,14 +1002,18 @@ test.describe("Hallazgos en celular", () => {
     await card(page, 9002).getByRole("button", { name: "Cerrar" }).click();
     const close = page.getByRole("dialog", { name: "Cerrar hallazgo #9002" });
     await expect(close).toBeVisible();
+    await waitForDialogGrow(page);
     expect((await close.boundingBox())?.width).toBe(390);
   });
 
-  test("al cerrar con foto muestra el progreso de subida", async ({ page }) => {
+  test("al cerrar con foto muestra el progreso de subida y, ya subida, qué hace", async ({
+    page,
+  }) => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     // Con la red interceptada el navegador no emite progreso de subida: se
-    // simula un 40 % en cada envío con cuerpo (como lo reportaría la red).
+    // simula un 40 % en cada envío con cuerpo (como lo reportaría la red) y
+    // el 100 % cuando la prueba lo pida.
     await page.addInitScript(() => {
       const originalSend = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, "send")!
         .value as (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null) => void;
@@ -774,15 +1022,12 @@ test.describe("Hallazgos en celular", () => {
       XMLHttpRequest.prototype.send = function (body) {
         send(this, body);
         if (body instanceof FormData) {
-          setTimeout(() =>
+          const progress = (loaded: number) =>
             this.upload.dispatchEvent(
-              new ProgressEvent("progress", {
-                lengthComputable: true,
-                loaded: 40,
-                total: 100,
-              }),
-            ),
-          );
+              new ProgressEvent("progress", { lengthComputable: true, loaded, total: 100 }),
+            );
+          setTimeout(() => progress(40));
+          (window as unknown as { __uploadDone: () => void }).__uploadDone = () => progress(100);
         }
       };
     });
@@ -803,8 +1048,17 @@ test.describe("Hallazgos en celular", () => {
     await confirmClose(page, 9002).click();
 
     await expect(dialog.getByText(/Subiendo foto… 40%/)).toBeVisible();
+    const bar = dialog.getByRole("progressbar", { name: "Progreso de subida" });
+    await expect(bar).toHaveAttribute("aria-valuenow", "40");
+    // Ya subió, pero la API sigue guardando (y avisando): antes se quedaba en
+    // "Subiendo foto… 100%" y parecía atorado. La barra pasa a espera sin
+    // medida.
+    await page.evaluate(() => (window as unknown as { __uploadDone: () => void }).__uploadDone());
+    await expect(dialog.getByText("Guardando cierre y avisando por correo…")).toBeVisible();
+    await expect(dialog.getByText(/Subiendo foto/)).toHaveCount(0);
+    await expect(bar).not.toHaveAttribute("aria-valuenow");
     release();
-    await expect(toast(page, "Hallazgo cerrado correctamente")).toBeVisible();
+    await expect(toast(page, /^Hallazgo #\d+ cerrado$/)).toBeVisible();
   });
 });
 
@@ -928,47 +1182,6 @@ test.describe("Hallazgos en celular: menú y paginación de las tarjetas", () =>
 // tarjeta crece hasta ser el detalle; en la tabla viajan el número y el
 // estatus. Al cerrar, el camino inverso. Antes, el detalle subía desde abajo.
 test.describe("Hallazgos: shared element al abrir el detalle", () => {
-  interface Snapshot {
-    before: string[];
-    after?: string[];
-  }
-
-  /** Anota los nombres de transición en la foto de antes y la de después. */
-  const recordSharedNames = (page: Page) =>
-    page.addInitScript(() => {
-      const w = window as unknown as { snapshots: Snapshot[] };
-      w.snapshots = [];
-      const original = document.startViewTransition?.bind(document);
-      if (!original) return;
-      const names = () =>
-        [...document.querySelectorAll<HTMLElement>("*")]
-          .map((element) => getComputedStyle(element).viewTransitionName)
-          .filter((name) => name && name !== "none" && name !== "root")
-          .sort();
-      document.startViewTransition = ((update: () => void) => {
-        const snapshot: Snapshot = { before: names() };
-        w.snapshots.push(snapshot);
-        // El cambio puede ser asíncrono (React Router) o no (flushSync).
-        return original(async () => {
-          await Promise.resolve(update() as unknown);
-          snapshot.after = names();
-        });
-      }) as typeof document.startViewTransition;
-    });
-
-  const snapshots = (page: Page) =>
-    page.evaluate(() => (window as unknown as { snapshots: Snapshot[] }).snapshots);
-
-  /** Al terminar la transición no queda ningún elemento con nombre. */
-  const namesLeft = (page: Page) =>
-    page.evaluate(
-      () =>
-        [...document.querySelectorAll<HTMLElement>("*")].filter((element) => {
-          const name = getComputedStyle(element).viewTransitionName;
-          return name && name !== "none" && name !== "root";
-        }).length,
-    );
-
   const ALL = ["evidence-card", "evidence-status", "evidence-title"];
 
   test.describe("en celular", () => {
@@ -1049,5 +1262,632 @@ test.describe("Hallazgos: shared element al abrir el detalle", () => {
       .toEqual(["evidence-status", "evidence-title"]);
     await expect.poll(() => namesLeft(page)).toBe(0);
     expect(errors).toEqual([]);
+  });
+});
+
+// Shared element de las fotos del detalle: la miniatura crece hasta ser el
+// visor a pantalla completa y, al cerrar, vuelve a la miniatura de la foto
+// que se ve (pudo cambiar con las flechas). Antes el visor aparecía de golpe.
+test.describe("Hallazgos: la foto crece hasta el visor", () => {
+  const photoNames = (names: string[] | undefined) =>
+    names?.filter((name) => name.startsWith("evidence-photo"));
+
+  test("abre desde su miniatura y al cerrar vuelve a la de la foto que se ve", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await recordSharedNames(page);
+    await openList(page);
+    await viewDetails(page, 9003);
+    const detail = page.getByRole("dialog", { name: "Hallazgo #9003" });
+    await expect(detail).toBeVisible();
+    // Los nombres que deja el detalle abierto no cuentan.
+    await expect.poll(async () => (await snapshots(page)).at(-1)?.after).toBeDefined();
+    const opened = (await snapshots(page)).length;
+    const namesBefore = await namesLeft(page);
+
+    // Tres fotos: la de la solución es la tercera (#2).
+    await detail
+      .getByRole("button", { name: /^Foto de la solución #9003 .*\. Ver en grande$/ })
+      .click();
+    const viewer = page.getByRole("dialog", { name: "Foto de la solución" });
+    await expect(viewer).toContainText("3 de 3");
+    await expect
+      .poll(async () => photoNames((await snapshots(page))[opened]?.after))
+      .toEqual(["evidence-photo#visor"]);
+    expect(photoNames((await snapshots(page))[opened].before)).toEqual(["evidence-photo#2"]);
+
+    // Con las flechas cambia en el visor, sin viajar (el título es el de la
+    // foto que se ve).
+    await viewer.getByRole("button", { name: "Foto anterior" }).click();
+    await expect(page.getByRole("dialog", { name: /^Foto/ })).toContainText("2 de 3");
+    expect(await snapshots(page)).toHaveLength(opened + 1);
+
+    // Al cerrar vuelve a la miniatura de la foto que se veía (#1).
+    await page.getByRole("button", { name: "Cerrar imagen" }).click();
+    await expect(page.getByRole("dialog", { name: /^Foto/ })).toHaveCount(0);
+    await expect
+      .poll(async () => photoNames((await snapshots(page))[opened + 1]?.after))
+      .toEqual(["evidence-photo#1"]);
+    expect(photoNames((await snapshots(page))[opened + 1].before)).toEqual([
+      "evidence-photo#visor",
+    ]);
+    // Terminada, ninguna foto queda con nombre.
+    await expect.poll(() => namesLeft(page)).toBe(namesBefore);
+    await expect(detail).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("con 'reducir movimiento' el visor abre y cierra como antes", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await recordSharedNames(page);
+    await openList(page);
+    await viewDetails(page, 9003);
+    const detail = page.getByRole("dialog", { name: "Hallazgo #9003" });
+    await detail
+      .getByRole("button", { name: /^Foto de la solución #9003 .*\. Ver en grande$/ })
+      .click();
+    await expect(page.getByRole("dialog", { name: "Foto de la solución" })).toBeVisible();
+    await page.getByRole("button", { name: "Cerrar imagen" }).click();
+    await expect(page.getByRole("dialog", { name: /^Foto/ })).toHaveCount(0);
+    expect(await snapshots(page)).toEqual([]);
+  });
+});
+
+// Scroll snap en el visor: con varias fotos se pasa de una a otra deslizando
+// (antes solo con las flechas) y siempre se detiene en una foto completa.
+test.describe("Hallazgos: el visor de fotos se desliza", () => {
+  const strip = (page: Page) => page.locator("[data-photo-strip]");
+  // En qué foto está la tira (fracción si quedó a medias).
+  const stripAt = (page: Page) =>
+    strip(page).evaluate((node: HTMLElement) => node.scrollLeft / node.clientWidth);
+
+  // Desliza con la rueda horizontal y espera a que la tira se detenga (un
+  // gesto que llega mientras la anterior aún se acomoda se sumaría a él).
+  const swipe = async (page: Page, fraction: number) => {
+    await strip(page).evaluate((node) => {
+      node.removeAttribute("data-settled");
+      node.addEventListener("scrollend", () => node.setAttribute("data-settled", ""), {
+        once: true,
+      });
+    });
+    const box = (await strip(page).boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(box.width * fraction, 0);
+    await expect(strip(page)).toHaveAttribute("data-settled");
+  };
+
+  const openPhoto = async (page: Page, title: string) => {
+    await openList(page);
+    await viewDetails(page, 9003);
+    await page
+      .getByRole("dialog", { name: "Hallazgo #9003" })
+      .getByRole("button", { name: new RegExp(`^${title} #9003 .*\\. Ver en grande$`) })
+      .click();
+    await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+    // Mientras la foto crece hasta el visor, el gesto no llega a la tira.
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => animation.playState !== "running"),
+    );
+  };
+
+  test("deslizando cambia de foto y siempre se detiene en una completa", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    await openPhoto(page, "Foto del hallazgo");
+    const viewer = page.getByRole("dialog", { name: /^Foto/ });
+    await expect(viewer).toContainText("1 de 3");
+    expect(await stripAt(page)).toBe(0);
+
+    // Deslizar más de media foto hacia la izquierda: la siguiente, con su
+    // título y contador.
+    await swipe(page, 0.6);
+    await expect(page.getByRole("dialog", { name: "Foto del progreso" })).toContainText("2 de 3");
+    await expect.poll(() => stripAt(page)).toBe(1);
+
+    // Menos de media foto: vuelve a la misma, nunca queda a medias.
+    await swipe(page, 1 / 3);
+    await expect.poll(() => stripAt(page)).toBe(1);
+    await expect(viewer).toContainText("2 de 3");
+
+    // Hacia la derecha: la anterior.
+    await swipe(page, -0.6);
+    await expect(page.getByRole("dialog", { name: "Foto del hallazgo" })).toContainText("1 de 3");
+    await expect.poll(() => stripAt(page)).toBe(0);
+
+    // Pasar de la última no arrastra la página de atrás.
+    expect(await strip(page).evaluate((node) => getComputedStyle(node).overscrollBehaviorX)).toBe(
+      "contain",
+    );
+    // Solo la foto a la vista es accesible; las demás esperan fuera.
+    await expect(viewer.getByRole("img")).toHaveCount(1);
+    await expect(viewer.getByRole("img")).toHaveAccessibleName(/^Foto del hallazgo #9003/);
+    expect(errors).toEqual([]);
+  });
+
+  test("abre directo en la foto elegida y las flechas desplazan la tira", async ({ page }) => {
+    await page.addInitScript(() => {
+      const calls: (ScrollBehavior | undefined)[] = [];
+      (window as unknown as { __stripScrolls: typeof calls }).__stripScrolls = calls;
+      const { scrollTo } = Element.prototype as {
+        scrollTo: Element["scrollTo"] & ThisType<Element>;
+      };
+      Element.prototype.scrollTo = function (this: Element, ...args: unknown[]) {
+        if (this.matches("[data-photo-strip]"))
+          calls.push((args[0] as ScrollToOptions | undefined)?.behavior);
+        return (scrollTo as (...a: unknown[]) => void).apply(this, args);
+      } as Element["scrollTo"];
+    });
+    const behaviors = (page: Page) =>
+      page.evaluate(() => (window as unknown as { __stripScrolls: string[] }).__stripScrolls);
+
+    await openPhoto(page, "Foto de la solución");
+    // Ya está en la tercera al abrir: sin recorrer las anteriores.
+    expect(await stripAt(page)).toBe(2);
+    expect(await behaviors(page)).toEqual([]);
+
+    // Las flechas (y el teclado) desplazan la tira con suavidad; da la vuelta.
+    await page.getByRole("button", { name: "Foto siguiente" }).click();
+    await expect(page.getByRole("dialog", { name: "Foto del hallazgo" })).toContainText("1 de 3");
+    await expect.poll(() => stripAt(page)).toBe(0);
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("dialog", { name: "Foto del progreso" })).toContainText("2 de 3");
+    await expect.poll(() => stripAt(page)).toBe(1);
+    expect(await behaviors(page)).toEqual(["smooth", "smooth"]);
+  });
+
+  test("con 'reducir movimiento' las flechas cambian de foto sin desplazarse", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openPhoto(page, "Foto del hallazgo");
+    await page.getByRole("button", { name: "Foto siguiente" }).click();
+    await expect(page.getByRole("dialog", { name: "Foto del progreso" })).toContainText("2 de 3");
+    // Instantáneo: ya está en su lugar al cambiar el título.
+    expect(await stripAt(page)).toBe(1);
+  });
+});
+
+// Rubber banding: en celular, jalar la lista hacia abajo desde arriba la
+// actualiza (instalada como app no existe el gesto del navegador; en el
+// navegador recargaba la página completa). El contenido baja con resistencia
+// y regresa al soltar.
+test.describe("Hallazgos en celular: jalar para actualizar", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  const content = (page: Page) => page.locator("[data-pull-content]");
+  const indicator = (page: Page) => page.locator("[data-pull-indicator]");
+  const offsetOf = (page: Page) =>
+    content(page).evaluate((node) => new DOMMatrix(getComputedStyle(node).transform).f);
+
+  /** Consultas de la lista hechas desde ahora. */
+  const countListRequests = (page: Page) => {
+    const counter = { count: 0 };
+    page.on("request", (request) => {
+      if (
+        request.method() === "GET" &&
+        new URL(request.url()).pathname.endsWith("/api/v1/evidences")
+      )
+        counter.count += 1;
+    });
+    return counter;
+  };
+
+  /**
+   * Dedo real (CDP): baja `dy` px (y se mueve `dx` de lado) en pasos, y si
+   * `release`, lo levanta.
+   */
+  const drag = async (page: Page, { dx = 0, dy }: { dx?: number; dy: number }) => {
+    const cdp = await page.context().newCDPSession(page);
+    const x = 195;
+    const y = 300;
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", px: number, py: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x: px, y: py }],
+      });
+    await touch("touchStart", x, y);
+    const steps = 12;
+    for (let step = 1; step <= steps; step += 1)
+      await touch("touchMove", x + (dx * step) / steps, y + (dy * step) / steps);
+    return { release: () => touch("touchEnd", x + dx, y + dy) };
+  };
+
+  const openAtTop = async (page: Page) => {
+    await openList(page);
+    await expect(page.getByRole("listitem", { name: "Hallazgo 9001" })).toBeVisible();
+    // Sin animaciones de entrada pendientes (el contenido no se mueve solo).
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => animation.playState !== "running"),
+    );
+  };
+
+  test("jalar más del umbral baja con resistencia, avisa y actualiza al soltar", async ({
+    page,
+  }) => {
+    const errors = trackPageErrors(page);
+    await openAtTop(page);
+    const requests = countListRequests(page);
+
+    // Con resistencia: el dedo baja 220 px y el contenido bastante menos.
+    const finger = await drag(page, { dy: 220 });
+    const pulled = await offsetOf(page);
+    expect(pulled).toBeGreaterThan(64);
+    expect(pulled).toBeLessThan(120);
+    await expect(indicator(page)).toHaveText("Suelta para actualizar");
+    await expect(indicator(page)).toHaveAttribute("data-pull-indicator", "release");
+    expect(requests.count).toBe(0);
+
+    await finger.release();
+    // Una sola consulta de la lista (la misma del botón Actualizar).
+    await expect.poll(() => requests.count).toBe(1);
+    await expect(indicator(page)).toHaveAttribute("data-pull-indicator", "idle");
+    // Regresa a su lugar y sin transform (nada cambia para lo de dentro).
+    await expect.poll(() => offsetOf(page)).toBe(0);
+    await expect(content(page)).toHaveCSS("transform", "none");
+    await expect(page.getByRole("listitem", { name: "Hallazgo 9001" })).toBeVisible();
+    expect(requests.count).toBe(1);
+    expect(errors).toEqual([]);
+  });
+
+  test("un jalón corto regresa sin actualizar", async ({ page }) => {
+    await openAtTop(page);
+    const requests = countListRequests(page);
+    const finger = await drag(page, { dy: 60 });
+    expect(await offsetOf(page)).toBeGreaterThan(0);
+    await expect(indicator(page)).toHaveText("Jala para actualizar");
+    await finger.release();
+    await expect.poll(() => offsetOf(page)).toBe(0);
+    await expect(indicator(page)).toHaveAttribute("data-pull-indicator", "idle");
+    await page.waitForTimeout(400);
+    expect(requests.count).toBe(0);
+  });
+
+  test("deslizar de lado o empezar más abajo no es jalar", async ({ page }) => {
+    await openAtTop(page);
+    const requests = countListRequests(page);
+
+    // De lado (p. ej. los filtros): no baja nada.
+    // (Hacia la izquierda y dentro de la pantalla: hacia la derecha, el
+    // navegador de prueba lo toma como "atrás".)
+    let finger = await drag(page, { dx: -150, dy: 50 });
+    expect(await offsetOf(page)).toBe(0);
+    await finger.release();
+
+    // Con la lista desplazada, bajar el dedo es desplazarse hacia arriba.
+    await page.locator("main").evaluate((main) => main.scrollTo(0, 300));
+    finger = await drag(page, { dy: 220 });
+    expect(await offsetOf(page)).toBe(0);
+    await finger.release();
+    await page.waitForTimeout(400);
+    expect(requests.count).toBe(0);
+  });
+
+  test("con 'reducir movimiento' el contenido no baja; el aviso y la actualización sí", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openAtTop(page);
+    const requests = countListRequests(page);
+    const finger = await drag(page, { dy: 220 });
+    expect(await offsetOf(page)).toBe(0);
+    await expect(indicator(page)).toHaveText("Suelta para actualizar");
+    await finger.release();
+    await expect.poll(() => requests.count).toBe(1);
+  });
+});
+
+// Doherty: el comentario aparece al instante en la conversación ("Enviando…")
+// y el campo queda libre; antes no se veía nada hasta que respondía la API.
+test.describe("Hallazgos: comentarios al instante", () => {
+  const sentComment = {
+    id: 2,
+    comment: "E2E comentario rápido",
+    user: { name: "Usuario pruebas e2e" },
+    createdAt: new Date().toISOString(),
+  };
+
+  const openComments = async (page: Page) => {
+    await openList(page);
+    await (await openActions(page, 9001)).getByRole("menuitem", { name: "Ver detalles" }).click();
+    const dialog = page.getByRole("dialog", { name: "Hallazgo #9001" });
+    await expect(dialog.getByText("E2E comentario previo")).toBeVisible();
+    return dialog;
+  };
+
+  test("se ve enviándose de inmediato y se confirma al responder la API", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/v1/evidences/add/comment/9001", async (route) => {
+      await held;
+      await route.fulfill({
+        status: 201,
+        json: { comments: [...EVIDENCES[0].comments, sentComment] },
+      });
+    });
+    const dialog = await openComments(page);
+    const field = dialog.getByLabel("Agregar comentario");
+
+    await field.fill("E2E comentario rápido");
+    await dialog.getByRole("button", { name: "Comentar" }).click();
+    // Sin respuesta todavía: ya está en la conversación, atenuado.
+    const comments = dialog.getByRole("list", { name: "Comentarios" });
+    const pending = comments.getByRole("listitem").last();
+    await expect(pending).toContainText("E2E comentario rápido");
+    await expect(pending).toContainText("Enviando…");
+    await expect(pending).toContainText("Usuario pruebas e2e");
+    await expect(pending).toHaveCSS("opacity", "0.6");
+    // El campo queda libre para el siguiente.
+    await expect(field).toHaveValue("");
+    await expect(field).toBeEnabled();
+
+    release();
+    await expect(toast(page, "Comentario agregado correctamente")).toBeVisible();
+    await expect(comments.getByText("Enviando…")).toHaveCount(0);
+    await expect(comments.getByRole("listitem")).toHaveCount(2);
+    await expect(comments.getByRole("listitem").last()).toHaveCSS("opacity", "1");
+    expect(errors).toEqual([]);
+  });
+
+  test("si no se pudo enviar, se quita y el texto vuelve al campo", async ({ page }) => {
+    await page.route("**/api/v1/evidences/add/comment/9001", (route) =>
+      route.fulfill({
+        status: 500,
+        json: {
+          statusCode: 500,
+          code: "INTERNAL_ERROR",
+          message: "Error interno",
+          error: "Internal Server Error",
+        },
+      }),
+    );
+    const dialog = await openComments(page);
+    const field = dialog.getByLabel("Agregar comentario");
+    await field.fill("E2E comentario rápido");
+    await field.press("Control+Enter");
+
+    await expect(field).toHaveValue("E2E comentario rápido");
+    const comments = dialog.getByRole("list", { name: "Comentarios" });
+    await expect(comments.getByText("Enviando…")).toHaveCount(0);
+    await expect(comments.getByRole("listitem")).toHaveCount(1);
+  });
+});
+
+// Anticipation: la primera vez en pantalla táctil, la tira del visor se asoma
+// hacia la foto vecina y regresa (deja ver que se puede deslizar).
+test.describe("Hallazgos: el visor sugiere deslizar", () => {
+  /** Anota cada animación "photo-peek": a dónde se asoma y la animación. */
+  const trackPeeks = (page: Page) =>
+    page.addInitScript(() => {
+      const peeks: { offset: string; animation: Animation }[] = [];
+      (window as unknown as { __peeks: typeof peeks }).__peeks = peeks;
+      const { animate } = Element.prototype as {
+        animate: Element["animate"] & ThisType<Element>;
+      };
+      Element.prototype.animate = function (
+        this: Element,
+        keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+        options?: number | KeyframeAnimationOptions,
+      ) {
+        const animation = animate.call(this, keyframes, options);
+        if (typeof options === "object" && options.id === "photo-peek")
+          peeks.push({
+            offset: String((keyframes as Keyframe[])[1]?.transform),
+            animation,
+          });
+        return animation;
+      };
+    });
+  const peeks = (page: Page) =>
+    page.evaluate(() =>
+      (window as unknown as { __peeks: { offset: string }[] }).__peeks.map(({ offset }) => offset),
+    );
+
+  const openPhoto = async (page: Page, title: string) => {
+    await page
+      .getByRole("dialog", { name: "Hallazgo #9003" })
+      .getByRole("button", { name: new RegExp(`^${title} #9003 .*\\. Ver en grande$`) })
+      .click();
+    await expect(page.getByRole("dialog", { name: title })).toBeVisible();
+  };
+  const closePhoto = async (page: Page) => {
+    await page.getByRole("button", { name: "Cerrar imagen" }).click();
+    await expect(page.getByRole("dialog", { name: /^Foto/ })).toHaveCount(0);
+  };
+
+  test.describe("en celular", () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test("se asoma una sola vez, hacia la siguiente foto (o la anterior en la última)", async ({
+      page,
+    }) => {
+      const errors = trackPageErrors(page);
+      await trackPeeks(page);
+      await openList(page);
+      // En celular, tocar la tarjeta abre el detalle.
+      await page
+        .getByRole("listitem", { name: "Hallazgo 9003" })
+        .getByText("E2E Tipo")
+        .first()
+        .click();
+
+      // En la última foto, hacia la anterior; cada foto de la tira se mueve.
+      await openPhoto(page, "Foto de la solución");
+      await expect.poll(() => peeks(page)).toEqual(Array(3).fill("translateX(40px)"));
+      expect(await page.evaluate(() => localStorage.getItem("hallazgos:visor-fotos-asomo"))).toBe(
+        "1",
+      );
+      // Regresa a su lugar.
+      await expect
+        .poll(() =>
+          page
+            .locator("[data-photo-slide]")
+            .first()
+            .evaluate((slide) => slide.getAnimations().length),
+        )
+        .toBe(0);
+      await closePhoto(page);
+
+      // Ya visto: no se repite.
+      await openPhoto(page, "Foto del hallazgo");
+      await page.waitForTimeout(800);
+      expect(await peeks(page)).toHaveLength(3);
+      expect(errors).toEqual([]);
+    });
+
+    test("en la primera foto se asoma la siguiente y tocarla lo detiene", async ({ page }) => {
+      await trackPeeks(page);
+      await openList(page);
+      // En celular, tocar la tarjeta abre el detalle.
+      await page
+        .getByRole("listitem", { name: "Hallazgo 9003" })
+        .getByText("E2E Tipo")
+        .first()
+        .click();
+      await openPhoto(page, "Foto del hallazgo");
+      await expect.poll(() => peeks(page)).toEqual(Array(3).fill("translateX(-40px)"));
+
+      // Si ya empezó a deslizar, el asomo se detiene.
+      await page.locator("[data-photo-strip]").dispatchEvent("touchstart");
+      expect(
+        await page.evaluate(() =>
+          (window as unknown as { __peeks: { animation: Animation }[] }).__peeks.map(
+            ({ animation }) => animation.playState,
+          ),
+        ),
+      ).toEqual(["idle", "idle", "idle"]);
+    });
+
+    test("con 'reducir movimiento' no se asoma", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await trackPeeks(page);
+      await openList(page);
+      // En celular, tocar la tarjeta abre el detalle.
+      await page
+        .getByRole("listitem", { name: "Hallazgo 9003" })
+        .getByText("E2E Tipo")
+        .first()
+        .click();
+      await openPhoto(page, "Foto del hallazgo");
+      await page.waitForTimeout(800);
+      expect(await peeks(page)).toEqual([]);
+    });
+  });
+
+  test("con mouse no se asoma (hay flechas)", async ({ page }) => {
+    await trackPeeks(page);
+    await openList(page);
+    await viewDetails(page, 9003);
+    await openPhoto(page, "Foto del hallazgo");
+    await page.waitForTimeout(800);
+    expect(await peeks(page)).toEqual([]);
+  });
+});
+
+// Fling en el visor: lanzar la foto hacia arriba o abajo lo cierra (antes
+// solo la X, Esc o "atrás"). Lento y corto, regresa a su lugar.
+test.describe("Hallazgos: lanzar la foto cierra el visor", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  interface FlingRecord {
+    from: string;
+    to: string;
+    duration: number;
+  }
+
+  /** Anota las animaciones del gesto sobre la tira (primer y último cuadro). */
+  const trackFlings = (page: Page) =>
+    page.addInitScript(() => {
+      const w = window as unknown as { __flings: FlingRecord[] };
+      w.__flings = [];
+      const { animate } = Element.prototype as {
+        animate: Element["animate"] & ThisType<Element>;
+      };
+      Element.prototype.animate = function (this: Element, keyframes, options) {
+        if (
+          typeof options === "object" &&
+          options.id === "fling" &&
+          this.matches("[data-photo-strip]") &&
+          Array.isArray(keyframes)
+        ) {
+          w.__flings.push({
+            from: String(keyframes[0].transform),
+            to: String(keyframes.at(-1)!.transform),
+            duration: Number(options.duration),
+          });
+        }
+        return animate.call(this, keyframes, options);
+      };
+    });
+  const flings = (page: Page) =>
+    page.evaluate(() => (window as unknown as { __flings: FlingRecord[] }).__flings);
+
+  const openPhoto = async (page: Page) => {
+    await openList(page);
+    // En celular, tocar la tarjeta abre el detalle.
+    await page
+      .getByRole("listitem", { name: "Hallazgo 9003" })
+      .getByText("E2E Tipo")
+      .first()
+      .click();
+    await page
+      .getByRole("dialog", { name: "Hallazgo #9003" })
+      .getByRole("button", { name: /^Foto del hallazgo #9003 .*\. Ver en grande$/ })
+      .click();
+    await expect(page.getByRole("dialog", { name: "Foto del hallazgo" })).toBeVisible();
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => animation.playState !== "running"),
+    );
+  };
+  const viewer = (page: Page) => page.getByRole("dialog", { name: "Foto del hallazgo" });
+
+  for (const [direction, dy] of [
+    ["abajo", 120],
+    ["arriba", -120],
+  ] as const) {
+    test(`lanzada hacia ${direction} sale a la velocidad del gesto y cierra`, async ({ page }) => {
+      const errors = trackPageErrors(page);
+      await trackFlings(page);
+      await openPhoto(page);
+      await touchDrag(page, { x: 195, y: 420 }, { x: 198, y: 420 + dy });
+
+      await expect(viewer(page)).toHaveCount(0);
+      const [exit] = await flings(page);
+      // Parte de donde la soltó el dedo y sigue en esa dirección.
+      expect(exit.from).toMatch(new RegExp(`^translateY\\(${dy > 0 ? "" : "-"}\\d+px\\)$`));
+      expect(exit.to).toBe(`translateY(${dy > 0 ? "" : "-"}844px)`);
+      expect(exit.duration).toBeLessThanOrEqual(260);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("arrastrada lento y poco, regresa a su lugar", async ({ page }) => {
+    await trackFlings(page);
+    await openPhoto(page);
+    await touchDrag(page, { x: 195, y: 420 }, { x: 198, y: 520 }, { stepMs: 60, holdMs: 200 });
+
+    await expect
+      .poll(() => flings(page))
+      .toEqual([{ from: "translateY(100px)", to: "none", duration: 120 }]);
+    await expect(viewer(page)).toBeVisible();
+    await expect
+      .poll(() =>
+        page.locator("[data-photo-strip]").evaluate((node) => getComputedStyle(node).transform),
+      )
+      .toBe("none");
+  });
+
+  test("deslizar de lado no lo cierra (es pasar de foto)", async ({ page }) => {
+    await trackFlings(page);
+    await openPhoto(page);
+    await touchDrag(page, { x: 300, y: 420 }, { x: 80, y: 430 });
+    await page.waitForTimeout(500);
+    await expect(viewer(page)).toBeVisible();
+    expect(await flings(page)).toEqual([]);
+  });
+
+  test("con 'reducir movimiento' el mismo gesto cierra sin animar", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await trackFlings(page);
+    await openPhoto(page);
+    await touchDrag(page, { x: 195, y: 420 }, { x: 198, y: 540 });
+    await expect(viewer(page)).toHaveCount(0);
+    expect(await flings(page)).toEqual([]);
   });
 });

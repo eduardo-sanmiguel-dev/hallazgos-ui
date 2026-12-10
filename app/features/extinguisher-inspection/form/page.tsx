@@ -20,11 +20,12 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Paper from "@mui/material/Paper";
 import Stack from "@mui/material/Stack";
-import { alpha } from "@mui/material/styles";
+import { alpha, useTheme } from "@mui/material/styles";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { esES } from "@mui/x-date-pickers/locales";
 import { toast } from "sonner";
+import { endings, showEnding } from "@shared/utils/endings";
 import dayjs from "@shared/libs/dayjs";
 import "dayjs/locale/es";
 
@@ -32,6 +33,7 @@ import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsO
 import PageHeader from "@shared/components/PageHeader";
 import DetailSection from "@shared/components/DetailSection";
 import StatusChip from "@shared/components/StatusChip";
+import { confirmByVibration, emphasize } from "@shared/utils/emphasize";
 import FormActions from "@shared/components/FormActions";
 import { useFieldErrors } from "@hooks/useFieldErrors";
 import { isEditRecordPending, useEditRecord } from "@hooks/useEditRecord";
@@ -57,6 +59,8 @@ import {
 import { QR_SCAN_INTERVAL_MS, QrReader, createQrReader } from "./_lib/qrReader";
 import { EvaluationCard } from "./_components/EvaluationCard";
 import { EvaluationSummary } from "./_components/EvaluationSummary";
+import { CAMERA_PROMPT_HINT, cameraPermissionState } from "@shared/utils/cameraPermission";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const SAVED_EVALUATIONS_ID = "evaluaciones-registradas";
 
@@ -80,6 +84,8 @@ const ExtinguisherInspectionFormPage = () => {
 
   const [isScannerOpen, setIsScannerOpen] = useState<boolean>(false);
   const [scannerError, setScannerError] = useState<string>("");
+  // El navegador está pidiendo el permiso de la cámara por primera vez.
+  const [cameraPrompt, setCameraPrompt] = useState(false);
 
   const [form, setForm] = useState({
     manufacturingPlantId: "",
@@ -93,6 +99,10 @@ const ExtinguisherInspectionFormPage = () => {
   const [showSaved, setShowSaved] = useState(false);
   // Evaluación que se lleva a la vista después del render que la muestra.
   const scrollTargetRef = useRef<string | null>(null);
+  // La recién escaneada, además, se enfatiza al llegar a la vista: en planta
+  // (ruido, guantes, prisa) el aviso de la orilla se pierde.
+  const emphasisTargetRef = useRef<string | null>(null);
+  const theme = useTheme();
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -189,9 +199,14 @@ const ExtinguisherInspectionFormPage = () => {
       idCurrent
         ? ExtinguisherInspectionsService.update(idCurrent, payload)
         : ExtinguisherInspectionsService.create(payload),
-    onSuccess: () => {
-      toast.success(
-        idCurrent ? "Evaluaciones agregadas correctamente" : "Inspección creada correctamente",
+    onSuccess: (saved) => {
+      const [id] = savedRecordIds(saved, idCurrent);
+      showEnding(endings.inspectionSaved(Number(id), form.evaluations.length, !idCurrent));
+      // La lista la enfatiza al volver (change blindness).
+      markJustSaved(
+        "/extinguisher-inspection",
+        savedRecordIds(saved, idCurrent),
+        idCurrent ? "updated" : "created",
       );
       cancel();
     },
@@ -265,9 +280,12 @@ const ExtinguisherInspectionFormPage = () => {
     const uid = scrollTargetRef.current;
     if (!uid) return;
     scrollTargetRef.current = null;
-    document
-      .getElementById(evaluationElementId(uid))
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const element = document.getElementById(evaluationElementId(uid));
+    element?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (element && emphasisTargetRef.current === uid) {
+      emphasisTargetRef.current = null;
+      emphasize(element, alpha(theme.palette.success.main, 0.28));
+    }
   });
 
   // Fuera del try/catch de handleDetectedQr: React Compiler no optimiza
@@ -326,6 +344,8 @@ const ExtinguisherInspectionFormPage = () => {
       evaluations: [evaluation, ...prev.evaluations],
     }));
     focusEvaluation(evaluation.uid, false);
+    emphasisTargetRef.current = evaluation.uid;
+    confirmByVibration();
     toast.success(`Equipo #${emergencyTeam.id} agregado a la inspección`);
   };
 
@@ -348,9 +368,16 @@ const ExtinguisherInspectionFormPage = () => {
     // El aviso lo pone openScanner (sin setState síncrono en el efecto).
     if (!navigator.mediaDevices?.getUserMedia) return;
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" } },
-    });
+    // Si todavía no hay permiso, se avisa para qué es mientras el navegador
+    // lo pide.
+    const permission = await cameraPermissionState();
+    if (session !== scanSessionRef.current) return;
+    setCameraPrompt(permission === "prompt");
+    const stream = await navigator.mediaDevices
+      .getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+      })
+      .finally(() => setCameraPrompt(false));
 
     // The scanner was closed (or restarted) while waiting for the camera.
     if (session !== scanSessionRef.current) {
@@ -869,25 +896,37 @@ const ExtinguisherInspectionFormPage = () => {
               <Alert severity="warning">{scannerError}</Alert>
             ) : (
               <Box sx={{ width: "100%", mt: 1 }}>
-                <video
-                  ref={setVideoRef}
-                  autoPlay
-                  muted
-                  playsInline
-                  // Visor de tamaño fijo (cuadrado, como el QR): antes tomaba
-                  // el tamaño del stream y el diálogo brincaba al llegar la
-                  // imagen o al girar la cámara (RUM: CLS 0.37 en tablets).
-                  // La lectura usa el cuadro completo de la cámara, no éste.
-                  style={{
-                    display: "block",
-                    width: "100%",
-                    aspectRatio: "1 / 1",
-                    maxHeight: "60vh",
-                    objectFit: "cover",
-                    borderRadius: 8,
-                    background: "#000",
-                  }}
-                />
+                {/* El aviso va sobre el visor negro: aparecer y quitarse no mueve
+                    el diálogo. */}
+                <Box sx={{ position: "relative" }}>
+                  <video
+                    ref={setVideoRef}
+                    autoPlay
+                    muted
+                    playsInline
+                    // Visor de tamaño fijo (cuadrado, como el QR): antes tomaba
+                    // el tamaño del stream y el diálogo brincaba al llegar la
+                    // imagen o al girar la cámara (RUM: CLS 0.37 en tablets).
+                    // La lectura usa el cuadro completo de la cámara, no éste.
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      aspectRatio: "1 / 1",
+                      maxHeight: "60vh",
+                      objectFit: "cover",
+                      borderRadius: 8,
+                      background: "#000",
+                    }}
+                  />
+                  {cameraPrompt && (
+                    <Alert
+                      severity="info"
+                      sx={{ position: "absolute", left: 12, right: 12, bottom: 12 }}
+                    >
+                      {CAMERA_PROMPT_HINT}
+                    </Alert>
+                  )}
+                </Box>
                 <Typography variant="body2" sx={{ mt: 1 }}>
                   Apunte la cámara al QR impreso del equipo de emergencia.
                 </Typography>

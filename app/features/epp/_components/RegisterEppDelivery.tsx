@@ -8,7 +8,7 @@ import AddIcon from "@mui/icons-material/Add";
 import DialogCreateEpp from "./DialogCreateEpp";
 import { useIdempotencyKey } from "@hooks";
 import { EppService } from "@services";
-import { notify } from "@shared/utils";
+import { endings, showEnding } from "@shared/utils/endings";
 
 interface Props {
   /** Recarga la lista tras registrar una entrega. */
@@ -29,10 +29,15 @@ export default function RegisterEppDelivery({ onCreated }: Props) {
   const createMutation = useMutation({
     mutationFn: (form: Parameters<typeof EppService.create>[0]) =>
       EppService.create(form, { idempotencyKey: submission.key() }),
-    onSuccess: () => {
+    onSuccess: (_, form) => {
       submission.settle();
       // Antes se cerraba sin avisar: no quedaba claro si se guardó.
-      notify("Entrega de EPP registrada correctamente", true);
+      showEnding(
+        endings.eppDelivered(
+          form.equipments.length,
+          form.equipments.reduce((total, { quantity }) => total + quantity, 0),
+        ),
+      );
       setOpen(false);
       return onCreated();
     },

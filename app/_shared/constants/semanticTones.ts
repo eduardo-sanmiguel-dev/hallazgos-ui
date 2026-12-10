@@ -30,6 +30,14 @@ export const EVIDENCE_STATUS_COLOR: Record<string, { main: string; light: string
   [STATUS_CANCELLED]: { main: "#6B7280", light: "#D1D5DB" },
 };
 
+/**
+ * Estatus que ya no piden nada (Cerrado, Cancelado: el 83 % de los
+ * hallazgos). Von Restorff: su chip va en tono suave para que destaque lo que
+ * sí pide acción (abiertos, en progreso y, sobre todo, vencidos).
+ */
+export const isSettledStatus = (status: string) =>
+  status === STATUS_CLOSED || status === STATUS_CANCELLED;
+
 /** Color de un estatus para texto o ícono según el modo del tema. */
 export const evidenceStatusColor = (status: string, mode: "light" | "dark" = "light") => {
   const color = EVIDENCE_STATUS_COLOR[status];

@@ -33,6 +33,11 @@ interface Props {
  * Encabezado de columna que ordena en la API. La flecha se ve tenue en toda
  * columna ordenable (antes no había forma de saberlo sin pasar el cursor) y
  * marcada en la columna activa. El tooltip dice qué pasará al hacer clic.
+ *
+ * Toda la celda ordena (ley de Fitts): antes solo el texto respondía, un
+ * blanco de ~19 px de alto («Tipo»: 55×19) dentro de una celda de ~56 px. Un
+ * ::after del botón cubre la celda (StyledTableCell la posiciona); al ser
+ * parte del botón, el hover, el tooltip y el cursor valen en toda ella.
  */
 export default function SortableHeader({ label, option, sorting }: Props) {
   const active = sorting.sort.orderBy === option.key;
@@ -50,6 +55,16 @@ export default function SortableHeader({ label, option, sorting }: Props) {
           fontWeight: active ? 700 : "inherit",
           whiteSpace: "inherit",
           "&:hover, &:focus-visible": { color: "inherit" },
+          // ButtonBase se posiciona (relative): estático, para que el ::after
+          // se mida contra la celda. TableSortLabel no tiene ripple que contener.
+          position: "static",
+          "&::after": { content: '""', position: "absolute", inset: 0 },
+          // El foco se marca en toda la celda, que es lo que se pulsa.
+          "&:focus-visible": { outline: "none" },
+          "&:focus-visible::after": {
+            outline: "2px solid currentColor",
+            outlineOffset: -2,
+          },
           "&.Mui-active": { color: "inherit" },
           "& .MuiTableSortLabel-icon": {
             color: "inherit !important",

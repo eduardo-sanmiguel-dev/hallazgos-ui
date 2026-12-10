@@ -31,7 +31,7 @@ export const useEvidences = (filters: FiltersEvidences, sort?: SortState) => {
   const { rowsPerPage, setRowsPerPage, ready: rowsPerPageReady } = useRowsPerPage("evidences");
   // Se consulta tras una pausa: varias opciones elegidas seguidas (zonas,
   // clasificaciones, estatus) o una fecha tecleada son una sola petición.
-  const { debounced: queryFilters } = useDebouncedFilters(filters);
+  const { debounced: queryFilters, isPending: filtersPending } = useDebouncedFilters(filters);
 
   const query = useQuery({
     queryKey: ["list", "evidences", queryFilters, sortKey, page, rowsPerPage],
@@ -53,6 +53,8 @@ export const useEvidences = (filters: FiltersEvidences, sort?: SortState) => {
     /** Vuelve a pedir la página actual (botón Recargar, tras una acción). */
     refresh: () => void query.refetch(),
     isLoading: query.isFetching,
+    /** Un filtro cambió y la consulta espera la pausa (aún sin pedirse). */
+    filtersPending,
     // La consulta falló: la página muestra ErrorState con "Reintentar".
     isError: query.isError && !query.isFetching,
     evidences: query.data?.data ?? EMPTY_ROWS,

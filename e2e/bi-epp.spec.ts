@@ -4,6 +4,8 @@ import { mockGet } from "./support/api";
 import { expect, test } from "./support/fixtures";
 import {
   countViewTransitions,
+  recordSharedNames,
+  sharedSnapshots,
   trackPageErrors,
   viewTransitions,
   waitForPageEnter,
@@ -403,27 +405,9 @@ test.describe("Análisis de datos EPP", () => {
         .click();
       await expect(page).toHaveURL(/\/business-intelligence\/epp$/);
 
-      // Mientras la tarjeta entra, el 1 espera en 0 (sin girar).
-      const units = kpi(page, "Unidades entregadas");
-      await expect
-        .poll(
-          () =>
-            units.evaluate((card) => {
-              const digit = card.querySelector('[data-digit="1"]');
-              const entering = card
-                .getAnimations()
-                .some((a) => a.id === "page-enter" && a.playState === "running");
-              const { m42 } = new DOMMatrix(
-                digit ? getComputedStyle(digit, "::before").transform : "none",
-              );
-              return digit !== null && entering && m42 === 0;
-            }),
-          { intervals: [16] },
-        )
-        .toBe(true);
-      expect(await rolls(page)).toEqual([]);
-
-      // Al terminar la entrada, gira; nunca mientras la tarjeta se movía.
+      // Gira una vez y nunca mientras la tarjeta entra (si los datos tardan
+      // más que la entrada de la pantalla, la tarjeta ya no entra animada y
+      // gira de inmediato).
       await expect.poll(() => rolls(page)).toEqual(["1::before"]);
       expect(
         await page.evaluate(
@@ -817,5 +801,90 @@ test.describe("Análisis de EPP: vista de tabla", () => {
       await expect(panel.getByRole("table")).toHaveCount(fixed + charts - 1);
     }
     expect(errors).toEqual([]);
+  });
+});
+
+// Shared element al abrir el detalle de una persona del ranking: su nombre
+// viaja de la fila al título del diálogo; en celular, la tarjeta además crece
+// hasta ser el diálogo. Al cerrar, el camino inverso.
+test.describe("Análisis de EPP: el detalle de una persona viene de su fila", () => {
+  // Solo los del colaborador (las pestañas llevan el suyo todo el tiempo).
+  const employeeNames = (names: string[] | undefined) =>
+    names?.filter((name) => name.startsWith("employee-"));
+
+  /** Elementos que aún llevan un nombre del colaborador (al terminar, ninguno). */
+  const employeeNamesLeft = (page: Page) =>
+    page.evaluate(
+      () =>
+        [...document.querySelectorAll<HTMLElement>("*")].filter((element) =>
+          getComputedStyle(element).viewTransitionName.startsWith("employee-"),
+        ).length,
+    );
+
+  /** Abre "Fuera de rango" y devuelve cuántas transiciones hubo hasta ahí. */
+  const openOutOfRange = async (page: Page) => {
+    await recordSharedNames(page);
+    await mockOutOfRange(page);
+    await openAnalysis(page, false);
+    await page.getByRole("tab", { name: "Fuera de rango" }).click();
+    await expect(page.getByText("E2E Ana").first()).toBeVisible();
+    return (await sharedSnapshots(page)).length;
+  };
+
+  test("en la tabla viaja el nombre", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const start = await openOutOfRange(page);
+
+    await page.getByRole("row", { name: "Ver detalle de E2E Ana" }).click();
+    const dialog = page.getByRole("dialog", { name: /E2E Ana/ });
+    await expect(dialog).toBeVisible();
+    await expect
+      .poll(async () => employeeNames((await sharedSnapshots(page))[start]?.after))
+      .toEqual(["employee-name"]);
+    expect(employeeNames((await sharedSnapshots(page))[start].before)).toEqual(["employee-name"]);
+
+    await dialog.getByRole("button", { name: "Cerrar" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect
+      .poll(async () => employeeNames((await sharedSnapshots(page))[start + 1]?.after))
+      .toEqual(["employee-name"]);
+    await expect.poll(() => employeeNamesLeft(page)).toBe(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("con 'reducir movimiento' abre y cierra como antes", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const start = await openOutOfRange(page);
+    await page.getByRole("row", { name: "Ver detalle de E2E Ana" }).click();
+    const dialog = page.getByRole("dialog", { name: /E2E Ana/ });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Cerrar" }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await sharedSnapshots(page)).toHaveLength(start);
+  });
+
+  test.describe("en celular", () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test("la tarjeta crece hasta ser el detalle y al cerrar vuelve a ella", async ({ page }) => {
+      const start = await openOutOfRange(page);
+      const both = ["employee-card", "employee-name"];
+
+      await page.getByRole("button", { name: "Ver detalle de E2E Ana" }).click();
+      const dialog = page.getByRole("dialog", { name: /E2E Ana/ });
+      await expect(dialog).toBeVisible();
+      await expect
+        .poll(async () => employeeNames((await sharedSnapshots(page))[start]?.after))
+        .toEqual(both);
+      expect(employeeNames((await sharedSnapshots(page))[start].before)).toEqual(both);
+
+      await dialog.getByRole("button", { name: "Cerrar" }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect
+        .poll(async () => employeeNames((await sharedSnapshots(page))[start + 1]?.after))
+        .toEqual(both);
+      expect(employeeNames((await sharedSnapshots(page))[start + 1].before)).toEqual(both);
+      await expect.poll(() => employeeNamesLeft(page)).toBe(0);
+    });
   });
 });

@@ -25,6 +25,7 @@ import type { EvidenceRow } from "@interfaces";
 import { UserOption } from "@interfaces";
 import { EvidencesService, UsersService } from "@services";
 import { notify } from "@shared/utils";
+import MorphButton from "@shared/components/MorphButton";
 import { EMPTY_CATALOG, useCatalog } from "@hooks";
 
 interface SimpleUser {
@@ -225,14 +226,14 @@ export default function ReassignResponsiblesEvidence({
         <Button onClick={() => handleClose()} color="inherit" disabled={isLoading}>
           Cancelar
         </Button>
-        <Button
+        <MorphButton
           onClick={handleSave}
           variant="contained"
           loading={isLoading}
           disabled={!hasAtLeastOneResponsible || isLoading}
         >
           Guardar responsables
-        </Button>
+        </MorphButton>
       </DialogActions>
     </Dialog>
   );

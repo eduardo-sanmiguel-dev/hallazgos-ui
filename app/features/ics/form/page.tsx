@@ -23,7 +23,8 @@ import { NUMERIC_INPUT } from "@shared/utils/inputModes";
 import { isMoreOptions, limitedFilterOptions } from "@shared/utils/autocompleteLimit";
 import type { EmployeeOption } from "@interfaces";
 import ImageORCamera from "@shared/components/ImageORCamera";
-import { dataURLtoFile, notify } from "@shared/utils";
+import { dataURLtoFile } from "@shared/utils";
+import { endings, showEnding } from "@shared/utils/endings";
 import { useFormFieldErrors } from "@hooks/useFieldErrors";
 import { useFormDraft } from "@hooks/useFormDraft";
 import { isDraftStorageAvailable } from "@shared/drafts/draftStore";
@@ -33,6 +34,7 @@ import FormActions from "@shared/components/FormActions";
 import DraftNotice from "@shared/components/DraftNotice";
 import ErrorState from "@shared/components/ErrorState";
 import { useConfirmDialog } from "@shared/components/ConfirmDialog";
+import { markJustSaved } from "@shared/utils/justSaved";
 
 // Hasta 100 colaboradores dibujados (una planta llega a ~950); escribir afina.
 const filterEmployees = limitedFilterOptions<EmployeeOption>();
@@ -143,10 +145,9 @@ const IcsFormPage = () => {
     },
     onSuccess: async ({ data, replayed }) => {
       await draft.settle();
-      notify(
-        replayed ? `Ya se había guardado (ICS #${data.id})` : "ICS creado correctamente",
-        true,
-      );
+      showEnding(endings.icsCreated(data.id, replayed));
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved("/ics", data.id, "created");
       router.push("/ics");
     },
     // El aviso lo muestra el interceptor; aquí se marcan los campos.
@@ -553,6 +554,7 @@ const IcsFormPage = () => {
             setAttachedFile={setAttachedFile}
             attachedFile={attachedFile}
             uploadProgress={upload.progress}
+            savingLabel="Guardando ICS…"
             readOnly={isLocked}
           />
         </Grid>

@@ -24,7 +24,8 @@ import { useFieldErrors } from "@hooks/useFieldErrors";
 import ImageORCamera from "@shared/components/ImageORCamera";
 import DraftNotice from "@shared/components/DraftNotice";
 import { useFormDraft } from "@hooks/useFormDraft";
-import { dataURLtoFile, notify } from "@shared/utils";
+import { dataURLtoFile } from "@shared/utils";
+import { endings, showEnding } from "@shared/utils/endings";
 import SelectDefault from "@components/SelectDefault";
 import { SecondaryType, User } from "@interfaces";
 import { formatDayLabel, priorityOptions } from "@routes/hallazgos/_constants/priorityOptions";
@@ -33,6 +34,7 @@ import {
   requiresPhotoEvidence,
 } from "@routes/hallazgos/_constants/mainTypes";
 import { readLastLocation, saveLastLocation } from "@routes/hallazgos/_constants/lastLocation";
+import { markJustSaved } from "@shared/utils/justSaved";
 
 import "./form.css";
 
@@ -304,10 +306,10 @@ export default function HallazgosFormPage() {
       if (userId) {
         saveLastLocation(userId, { manufacturingPlantId, zoneId: zone });
       }
-      notify(
-        replayed ? `Ya se había guardado (hallazgo #${data.id})` : "Hallazgo creado correctamente",
-        true,
-      );
+      const plant = manufacturingPlants.find(({ id }) => String(id) === manufacturingPlantId);
+      showEnding(endings.evidenceCreated(data.id, plant?.name, replayed));
+      // La lista lo enfatiza al llegar (también si ya se había guardado).
+      markJustSaved("/hallazgos", data.id, "created");
       router.push("/hallazgos");
     },
     onError: async (error) => {
@@ -477,6 +479,7 @@ export default function HallazgosFormPage() {
             setAttachedFile={setAttachedFile}
             attachedFile={attachedFile}
             uploadProgress={upload.progress}
+            savingLabel="Guardando hallazgo y avisando por correo…"
             readOnly={isLocked}
           />
           <FieldError field="photo" message={errorOf("photo")} />

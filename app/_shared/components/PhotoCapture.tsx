@@ -27,6 +27,7 @@ import {
 } from "@shared/utils/evidenceImage";
 import LoadingLinear from "./LoadingLinear";
 import { TOUCH_MEDIA } from "../../theme";
+import { uploadStatus } from "@shared/utils/uploadStatus";
 
 const BrowserCamera = lazy(() => import("./PhotoCaptureBrowserCamera"));
 
@@ -47,6 +48,9 @@ export interface PhotoCaptureProps {
   onChange: (file: File | null) => void;
   // 0-100 mientras se sube; null o undefined si no se está subiendo.
   uploadProgress?: number | null;
+  // Qué hace la API una vez que la foto ya subió (p. ej. "Guardando hallazgo
+  // y avisando por correo…").
+  savingLabel?: string;
   disabled?: boolean;
   // Solo se ve la foto, sin cambiarla ni quitarla (borrador con un envío
   // pendiente: ver useFormDraft).
@@ -66,10 +70,28 @@ const processErrorMessage = (cause: unknown) =>
     ? cause.message
     : "No se pudo procesar la imagen. Intenta con otra foto.";
 
+/** Avance de la subida y, ya subida, lo que hace la API. */
+function UploadStatusBar({ progress, savingLabel }: { progress: number; savingLabel?: string }) {
+  const { label, percent } = uploadStatus(progress, savingLabel);
+  return (
+    <Box component="output" sx={{ px: 2, pb: 2 }}>
+      <Typography variant="body2" sx={{ mb: 0.5 }}>
+        {label}
+      </Typography>
+      <LinearProgress
+        variant={percent === null ? "indeterminate" : "determinate"}
+        value={percent ?? undefined}
+        aria-label="Progreso de subida"
+      />
+    </Box>
+  );
+}
+
 export default function PhotoCapture({
   file,
   onChange,
   uploadProgress,
+  savingLabel,
   disabled = false,
   readOnly = false,
 }: PhotoCaptureProps) {
@@ -325,18 +347,7 @@ export default function PhotoCapture({
               </Button>
             )}
           </Stack>
-          {isUploading && (
-            <Box component="output" sx={{ px: 2, pb: 2 }}>
-              <Typography variant="body2" sx={{ mb: 0.5 }}>
-                Subiendo foto… {Math.round(uploadProgress)}%
-              </Typography>
-              <LinearProgress
-                variant="determinate"
-                value={uploadProgress}
-                aria-label="Progreso de subida"
-              />
-            </Box>
-          )}
+          {isUploading && <UploadStatusBar progress={uploadProgress} savingLabel={savingLabel} />}
         </Paper>
       )}
     </Stack>

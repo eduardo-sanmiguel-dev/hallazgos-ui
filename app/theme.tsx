@@ -1,6 +1,8 @@
 import { alpha, createTheme, darken } from "@mui/material/styles";
 import type { Theme, ThemeOptions } from "@mui/material/styles";
 
+import OriginGrow from "@shared/components/OriginGrow";
+
 // Color de marca (verde HADA). Es el único color fijo del sistema; todo lo
 // demás se deriva del theme.
 export const BRAND_PRIMARY = "#71BF44";
@@ -417,6 +419,11 @@ const appThemeOptions = (appTheme: AppThemeName): ThemeOptions => ({
       },
     },
     MuiDialog: {
+      // Crecen desde donde se tocó (origin awareness). Los que traen su
+      // propia entrada (hojas que suben en celular) la conservan.
+      defaultProps: {
+        slots: { transition: OriginGrow },
+      },
       styleOverrides: {
         paper: {
           borderRadius: tokens.radius.xl,

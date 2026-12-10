@@ -21,6 +21,7 @@ import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./main-types-form.bones.json";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const LIST_HREF = "/main-types";
 
@@ -54,10 +55,12 @@ const MainTypesFormPage = () => {
   const saveMutation = useMutation({
     mutationFn: (payload: Parameters<typeof MainTypesService.create>[0]) =>
       idCurrent ? MainTypesService.update(idCurrent, payload) : MainTypesService.create(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(
         idCurrent ? "Criterio actualizado correctamente" : "Criterio creado correctamente",
       );
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved(LIST_HREF, savedRecordIds(saved, idCurrent), idCurrent ? "updated" : "created");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error),

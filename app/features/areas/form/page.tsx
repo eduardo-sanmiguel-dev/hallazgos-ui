@@ -24,6 +24,7 @@ import AreaImageCoordinateSelector, {
   type AreaMarkedPoint,
 } from "../_components/AreaImageCoordinateSelector";
 import { PLANT_PLAN } from "../_lib/plantPlan";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const LIST_HREF = "/areas";
 
@@ -74,8 +75,10 @@ const AreasFormPage = () => {
   const saveMutation = useMutation({
     mutationFn: (payload: Parameters<typeof AreasService.create>[0]) =>
       idCurrent ? AreasService.update(idCurrent, payload) : AreasService.create(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(idCurrent ? "Zona actualizada correctamente" : "Zona creada correctamente");
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved(LIST_HREF, savedRecordIds(saved, idCurrent), idCurrent ? "updated" : "created");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error),

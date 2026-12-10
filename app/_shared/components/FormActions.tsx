@@ -4,6 +4,7 @@ import SaveIcon from "@mui/icons-material/Save";
 import CloseIcon from "@mui/icons-material/Close";
 
 import { TOUCH_MEDIA } from "../../theme";
+import MorphButton from "./MorphButton";
 
 interface FormActionsProps {
   onCancel: () => void;
@@ -69,10 +70,10 @@ export default function FormActions({
       >
         {cancelLabel}
       </Button>
-      <Button
+      {/* Mientras guarda, el botón se vuelve el indicador de carga (morph). */}
+      <MorphButton
         className="form-actions-save"
         loading={isSaving}
-        loadingPosition="start"
         startIcon={<SaveIcon />}
         variant="contained"
         color="primary"
@@ -81,7 +82,7 @@ export default function FormActions({
         disabled={isSaveDisabled || isSaving}
       >
         {saveLabel}
-      </Button>
+      </MorphButton>
     </Box>
   );
 }

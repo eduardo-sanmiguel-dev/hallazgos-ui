@@ -17,6 +17,7 @@ import EmptyState from "./EmptyState";
 import ErrorState from "./ErrorState";
 import SortableHeader from "./SortableHeader";
 import type { TableSortControl } from "@hooks/useTableSort";
+import { useStaggerNewItems } from "@hooks/useStaggerNewItems";
 import { findSortOption } from "@shared/utils/tableSort";
 
 type RowsPerPageOptions = (number | { label: string; value: number })[];
@@ -106,6 +107,7 @@ const TableDefaultServer = <T,>({
     rowsPerPageCtrl || constants.pagination.defaultRowsPerPage,
   );
   const [colSpan] = useState(columns.length);
+  const bodyRef = useStaggerNewItems<HTMLTableSectionElement>(rows);
 
   const page = setPageCtrl ? (pageCtrl ?? 0) : pageLocal;
   const rowsPerPage = setRowsPerPageCtrl
@@ -153,7 +155,7 @@ const TableDefaultServer = <T,>({
             })}
           </StyledTableRow>
         </TableHead>
-        <TableBody>
+        <TableBody ref={bodyRef}>
           {rows.length === 0 && !isFetching && (
             <TableRow>
               <TableCell colSpan={colSpan} sx={{ borderBottom: 0 }}>

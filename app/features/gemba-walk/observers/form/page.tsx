@@ -22,6 +22,7 @@ import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./gemba-walk-observers-form.bones.json";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const LIST_HREF = "/gemba-walk/observers";
 
@@ -80,6 +81,8 @@ const GembaWalkObserversFormPage = () => {
           ? "Observador creado correctamente"
           : `${data.length} observadores creados correctamente`,
       );
+      // La lista los enfatiza al volver (change blindness).
+      markJustSaved(LIST_HREF, savedRecordIds(data), "created");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error),
@@ -89,6 +92,7 @@ const GembaWalkObserversFormPage = () => {
       GembaWalkObserversService.update(idCurrent, payload),
     onSuccess: () => {
       toast.success("Observador actualizado correctamente");
+      markJustSaved(LIST_HREF, idCurrent, "updated");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error),

@@ -9,3 +9,4 @@ export * from "./useGembaWalkAccess";
 export * from "./useIdempotencyKey";
 export * from "./useDebouncedFilters";
 export * from "./useRestoredPlantId";
+export * from "./useStaggerNewItems";

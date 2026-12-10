@@ -9,6 +9,7 @@ import SendIcon from "@mui/icons-material/Send";
 
 import type { EvidenceRowComment } from "@interfaces";
 import { EvidencesService } from "@services";
+import { useUserSessionStore } from "@store";
 import { notify } from "@shared/utils";
 import ListComments from "./ListComments";
 
@@ -22,15 +23,18 @@ interface Props {
 // campo para agregar uno. Ctrl/Cmd + Enter también envía.
 export default function EvidenceComments({ evidenceId, comments, onCommentsChange }: Props) {
   const [comment, setComment] = useState("");
-  // Si falla, el aviso lo muestra el interceptor; el texto se conserva
+  const userName = useUserSessionStore((state) => state.name);
+  // Doherty: el comentario aparece al instante en la conversación ("Enviando…")
+  // y el campo queda libre; antes no se veía nada hasta que respondía la API.
+  // Si falla, el aviso lo muestra el interceptor y el texto vuelve al campo
   // para reintentar.
   const commentMutation = useMutation({
     mutationFn: (text: string) => EvidencesService.addComment(evidenceId, text),
     onSuccess: (data) => {
-      setComment("");
       notify("Comentario agregado correctamente", true);
       onCommentsChange(data.comments);
     },
+    onError: (_error, text) => setComment((current) => current || text),
   });
   const isSending = commentMutation.isPending;
   const canSend = !!comment.trim() && !isSending;
@@ -38,11 +42,15 @@ export default function EvidenceComments({ evidenceId, comments, onCommentsChang
   const send = () => {
     if (!canSend) return;
     commentMutation.mutate(comment);
+    setComment("");
   };
 
   return (
     <Stack spacing={2}>
-      <ListComments comments={comments} />
+      <ListComments
+        comments={comments}
+        pending={isSending ? { comment: commentMutation.variables ?? "", userName } : undefined}
+      />
       <Stack spacing={1}>
         <TextField
           fullWidth
@@ -58,7 +66,6 @@ export default function EvidenceComments({ evidenceId, comments, onCommentsChang
             }
           }}
           helperText="Ctrl + Enter para enviar"
-          disabled={isSending}
         />
         <Button
           variant="contained"

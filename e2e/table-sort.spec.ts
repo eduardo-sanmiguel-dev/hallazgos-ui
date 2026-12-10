@@ -105,6 +105,68 @@ test("el encabezado ordena en la API y la referencia lo refleja", async ({ page 
   expect(errors).toEqual([]);
 });
 
+// Fitts: toda la celda del encabezado ordena, no solo el texto (antes un
+// blanco de ~19 px de alto dentro de una celda de ~56). Las dos formas de
+// armar encabezados: TableDefaultServer (hallazgos) y SortHeaderCell (equipos
+// de emergencia).
+for (const path of ["/hallazgos", "/emergency-teams"]) {
+  test(`${path}: toda la celda del encabezado ordena, hasta sus esquinas`, async ({ page }) => {
+    await page.goto(path);
+    await expect(sortReference(page)).toContainText("Ordenado por");
+    const headers = page.getByRole("columnheader").filter({ has: page.getByRole("button") });
+    await expect(headers.first()).toBeVisible();
+    expect(await headers.count()).toBeGreaterThan(3);
+
+    const misses = await headers.evaluateAll((cells) =>
+      cells.flatMap((cell) => {
+        const button = cell.querySelector(".MuiTableSortLabel-root");
+        const r = cell.getBoundingClientRect();
+        // Solo las que se ven completas (la tabla puede desplazarse a lo ancho).
+        if (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight) return [];
+        const corners = [
+          [r.left + 2, r.top + 2],
+          [r.right - 2, r.top + 2],
+          [r.left + 2, r.bottom - 2],
+          [r.right - 2, r.bottom - 2],
+        ];
+        return corners
+          .filter(([x, y]) => !button?.contains(document.elementFromPoint(x, y)))
+          .map(([x, y]) => `${cell.textContent} (${Math.round(x)}, ${Math.round(y)})`);
+      }),
+    );
+    expect(misses).toEqual([]);
+  });
+}
+
+test("un clic en la orilla de la celda ordena y el foco marca la celda entera", async ({
+  page,
+}) => {
+  await page.goto("/areas");
+  await expect(sortReference(page)).toContainText("ID · Mayor a menor");
+  const cell = page.getByRole("columnheader", { name: /^Nombre/ });
+  const box = (await cell.boundingBox())!;
+
+  const byName = listRequest(page, "areas", "name", "asc");
+  // Esquina inferior derecha: lejos del texto.
+  await cell.click({ position: { x: box.width - 4, y: box.height - 4 } });
+  expect((await byName).status()).toBe(200);
+  await expect(cell).toHaveAttribute("aria-sort", "ascending");
+
+  // Con teclado, el contorno de foco abarca la celda (lo que se pulsa).
+  const button = cell.getByRole("button");
+  await button.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(button).toBeFocused();
+  const ring = await button.evaluate((element) => {
+    const after = getComputedStyle(element, "::after");
+    const cellBox = element.closest("th")!.getBoundingClientRect();
+    return { style: after.outlineStyle, width: after.width, cell: `${cellBox.width}px` };
+  });
+  expect(ring.style).toBe("solid");
+  expect(parseFloat(ring.width)).toBeCloseTo(parseFloat(ring.cell), 0);
+});
+
 test("en celular se ordena desde la barra de filtros y se recuerda en la sesión", async ({
   page,
 }) => {

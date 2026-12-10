@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 
 import { useMutation } from "@tanstack/react-query";
 
-import { Button } from "@mui/material";
 import { styled } from "@mui/material/styles";
 import { Dialog } from "@mui/material";
 import { DialogTitle } from "@mui/material";
@@ -16,12 +15,14 @@ import CloseIcon from "@mui/icons-material/Close";
 import SaveIcon from "@mui/icons-material/Save";
 import { v4 as uuidv4 } from "uuid";
 
-import { dataURLtoFile, notify } from "@shared/utils";
+import { dataURLtoFile } from "@shared/utils";
+import { endings, showEnding } from "@shared/utils/endings";
 import { EvidencesService } from "@services";
 import ImageORCamera from "@shared/components/ImageORCamera";
 import { useUploadProgress } from "@hooks/useUploadProgress";
 import { useFormDraft } from "@hooks/useFormDraft";
 import DraftNotice from "@shared/components/DraftNotice";
+import MorphButton from "@shared/components/MorphButton";
 
 export const BootstrapDialog = styled(Dialog)(({ theme }) => ({
   "& .MuiDialogContent-root": {
@@ -66,12 +67,7 @@ export default function StartProcessEvidence({ isOpen, handleClose, idRow }: Pro
     },
     onSuccess: async ({ replayed }) => {
       await draft.settle();
-      notify(
-        replayed
-          ? `Ya se había guardado (hallazgo #${idRow})`
-          : "Estatus actualizado a En progreso",
-        true,
-      );
+      showEnding(endings.evidenceStarted(idRow, replayed));
       handleClose(true);
     },
     onError: (error) => draft.settle(error),
@@ -157,22 +153,22 @@ export default function StartProcessEvidence({ isOpen, handleClose, idRow }: Pro
           setAttachedFile={setAttachedFile}
           attachedFile={attachedFile}
           uploadProgress={upload.progress}
+          savingLabel="Guardando inicio y avisando por correo…"
           readOnly={isLocked}
         />
       </DialogContent>
       {/* Con un envío pendiente, las acciones son las del aviso. */}
       <DialogActions sx={{ justifyContent: "center", ...(isLocked && { display: "none" }) }}>
-        <Button
+        <MorphButton
           data-dd-action-name="Guardar inicio de atención"
           onClick={saveProcessStart}
           variant="contained"
           loading={isLoading}
-          loadingPosition="start"
           startIcon={<SaveIcon />}
           disabled={isDisabled}
         >
           {isLoading ? "Guardando inicio..." : "Guardar inicio"}
-        </Button>
+        </MorphButton>
       </DialogActions>
     </BootstrapDialog>
   );

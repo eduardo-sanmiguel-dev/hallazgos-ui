@@ -34,6 +34,7 @@ import FormSection from "@shared/components/FormSection";
 import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./users-form.bones.json";
+import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
 
 const LIST_HREF = "/users";
 
@@ -103,10 +104,12 @@ const UsersFormPage = () => {
   const saveMutation = useMutation({
     mutationFn: (payload: Parameters<typeof UsersService.create>[0]) =>
       idCurrent ? UsersService.update(idCurrent, payload) : UsersService.create(payload),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       toast.success(
         idCurrent ? "Usuario actualizado correctamente" : "Usuario creado correctamente",
       );
+      // La lista lo enfatiza al volver (change blindness).
+      markJustSaved(LIST_HREF, savedRecordIds(saved, idCurrent), idCurrent ? "updated" : "created");
       router.push(LIST_HREF);
     },
     onError: (error) => failFromApi(error),

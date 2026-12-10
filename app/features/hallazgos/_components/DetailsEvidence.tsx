@@ -33,6 +33,8 @@ import EvidenceDeadline from "./EvidenceDeadline";
 import EvidenceComments from "./EvidenceComments";
 import EvidencePhotoViewer, { EvidencePhoto } from "./EvidencePhotoViewer";
 import { usePhotoStatus } from "@routes/hallazgos/_lib/photoStatus";
+import { canCrossfade, sharedElementTransition } from "@shared/utils/crossfade";
+import { SHARED_EVIDENCE_NAMES, findPhotoThumb, findPhotoViewer } from "../_lib/sharedEvidence";
 import {
   evidencePhotoAlt,
   evidencePhotoTitle,
@@ -45,12 +47,21 @@ interface Props {
 }
 
 /** Miniatura de una foto; al tocarla se abre el visor. */
-function PhotoThumb({ photo, onOpen }: { photo: EvidencePhoto; onOpen: () => void }) {
+function PhotoThumb({
+  photo,
+  index,
+  onOpen,
+}: {
+  photo: EvidencePhoto;
+  index: number;
+  onOpen: (origin: HTMLElement) => void;
+}) {
   // Con mala señal la foto tarda: se avisa mientras llega o si falló.
   const { status, onLoad, onError } = usePhotoStatus(photo.src);
   return (
     <ButtonBase
-      onClick={onOpen}
+      onClick={(event) => onOpen(event.currentTarget)}
+      data-photo-index={index}
       // El nombre del botón reemplaza al de la imagen: lleva su descripción.
       aria-label={`${photo.alt}. Ver en grande`}
       sx={{
@@ -214,6 +225,41 @@ function Stage({
 export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Props) {
   const [comments, setComments] = useState<EvidenceRowComment[]>(evidenceCurrent.comments);
   const [photoIndex, setPhotoIndex] = useState<number | null>(null);
+  // El visor se abrió creciendo desde su miniatura: abre y cierra sin el
+  // fundido del diálogo y, al cerrar, vuelve a la miniatura de la foto que
+  // se ve (pudo cambiar con las flechas).
+  const [photoShared, setPhotoShared] = useState(false);
+  const photoName = SHARED_EVIDENCE_NAMES.photo;
+
+  const openPhoto = (index: number, origin: HTMLElement) => {
+    if (!canCrossfade()) {
+      setPhotoShared(false);
+      setPhotoIndex(index);
+      return;
+    }
+    sharedElementTransition({
+      from: { [photoName]: origin },
+      update: () => {
+        setPhotoShared(true);
+        setPhotoIndex(index);
+      },
+      to: () => ({ [photoName]: findPhotoViewer() }),
+    });
+  };
+
+  const changePhoto = (next: number | null) => {
+    const current = photoIndex;
+    // Otra foto con las flechas: cambia en el visor, sin viajar.
+    if (next !== null || current === null || !photoShared) {
+      setPhotoIndex(next);
+      return;
+    }
+    sharedElementTransition({
+      from: { [photoName]: findPhotoViewer() },
+      update: () => setPhotoIndex(null),
+      to: () => ({ [photoName]: findPhotoThumb(current) }),
+    });
+  };
 
   useEffect(() => {
     setRefreshData(false);
@@ -238,7 +284,13 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
   const thumb = (key: string) => {
     const index = photos.findIndex((photo) => photo.key === key);
     if (index === -1) return null;
-    return <PhotoThumb photo={photos[index]} onOpen={() => setPhotoIndex(index)} />;
+    return (
+      <PhotoThumb
+        photo={photos[index]}
+        index={index}
+        onOpen={(origin) => openPhoto(index, origin)}
+      />
+    );
   };
 
   const priorityLabel = getPriorityLabel(evidenceCurrent.priorityDays);
@@ -485,7 +537,12 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
         </DetailSection>
       </Box>
 
-      <EvidencePhotoViewer photos={photos} index={photoIndex} onChange={setPhotoIndex} />
+      <EvidencePhotoViewer
+        photos={photos}
+        index={photoIndex}
+        onChange={changePhoto}
+        sharedTransition={photoShared}
+      />
     </Box>
   );
 }

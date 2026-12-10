@@ -9,8 +9,278 @@
     <link rel="apple-touch-icon" href="/icon-apple-180x180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>HADA</title>
+    <script src="/app-shell.js"></script>
+    <style>
+      /* Esqueleto de la carga inicial: el marco de la app (encabezado, menú o
+         barra inferior y contenido) desde el primer instante, sin esperar al
+         JavaScript. Antes, página en blanco ~1.4 s (RUM, p95 4.7 s). La app lo
+         quita al mostrar su primera pantalla (removeAppShell). Mismas medidas
+         y colores que el layout de MUI. */
+      #app-shell {
+        --shell-bg: #f5f5f5;
+        --shell-paper: #fff;
+        --shell-line: rgba(0, 0, 0, 0.12);
+        --shell-bone: rgba(0, 0, 0, 0.11);
+        position: fixed;
+        inset: 0;
+        z-index: 2000;
+        overflow: hidden;
+        background: var(--shell-bg);
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-shell-theme]) #app-shell {
+          --shell-bg: #212121;
+          --shell-paper: #121212;
+          --shell-line: rgba(255, 255, 255, 0.12);
+          --shell-bone: rgba(255, 255, 255, 0.13);
+        }
+      }
+      html[data-shell-theme="dark"] #app-shell {
+        --shell-bg: #212121;
+        --shell-paper: #121212;
+        --shell-line: rgba(255, 255, 255, 0.12);
+        --shell-bone: rgba(255, 255, 255, 0.13);
+      }
+      html[data-shell-theme="dark"] {
+        color-scheme: dark;
+        background: #212121;
+      }
+      #app-shell .shell-bone {
+        display: block;
+        background: var(--shell-bone);
+        border-radius: 4px;
+        animation: shell-pulse 2s ease-in-out 0.5s infinite;
+      }
+      @keyframes shell-pulse {
+        50% {
+          opacity: 0.4;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #app-shell .shell-bone {
+          animation: none;
+        }
+      }
+      #app-shell .shell-header {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 1;
+        height: 56px;
+        padding: 0 16px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        background: var(--shell-paper);
+        border-bottom: 1px solid var(--shell-line);
+      }
+      #app-shell .shell-logo {
+        width: 96px;
+        height: 32px;
+      }
+      #app-shell .shell-avatar {
+        width: 36px;
+        height: 36px;
+        margin-left: auto;
+        border-radius: 50%;
+      }
+      #app-shell .shell-menu-button {
+        width: 24px;
+        height: 24px;
+      }
+      #app-shell .shell-rail {
+        display: none;
+      }
+      #app-shell .shell-main {
+        position: absolute;
+        top: 56px;
+        left: 0;
+        right: 0;
+        padding: 32px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      #app-shell .shell-title {
+        width: min(280px, 70%);
+        height: 36px;
+      }
+      #app-shell .shell-subtitle {
+        width: min(200px, 50%);
+        height: 16px;
+        margin-bottom: 8px;
+      }
+      #app-shell .shell-cards {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      #app-shell .shell-card {
+        height: 96px;
+        border-radius: 12px;
+      }
+      #app-shell .shell-card:nth-child(n + 3) {
+        display: none;
+      }
+      #app-shell .shell-block {
+        height: 320px;
+        border-radius: 12px;
+      }
+      #app-shell .shell-bottom-nav {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 64px;
+        padding: 0 8px env(safe-area-inset-bottom, 0px);
+        display: grid;
+        grid-template-columns: 1fr 1fr 88px 1fr 1fr;
+        align-items: center;
+        justify-items: center;
+        background: var(--shell-paper);
+        border-top: 1px solid var(--shell-line);
+      }
+      #app-shell .shell-nav-item {
+        width: 40px;
+        height: 32px;
+      }
+      #app-shell .shell-nav-main {
+        width: 60px;
+        height: 60px;
+        margin-top: -28px;
+        border-radius: 50%;
+      }
+      #app-shell .shell-public {
+        display: none;
+      }
+      @media (min-width: 600px) {
+        #app-shell .shell-header {
+          height: 64px;
+          padding: 0 24px;
+        }
+        #app-shell .shell-main {
+          top: 64px;
+          padding: 32px 24px;
+        }
+        #app-shell .shell-cards {
+          grid-template-columns: repeat(3, 1fr);
+        }
+        #app-shell .shell-card:nth-child(n + 3) {
+          display: block;
+        }
+        #app-shell .shell-bottom-nav {
+          display: none;
+        }
+      }
+      @media (min-width: 900px) {
+        #app-shell .shell-menu-button {
+          display: none;
+        }
+        #app-shell .shell-rail {
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 0;
+          box-sizing: border-box;
+          width: 72px;
+          padding-top: 80px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 16px;
+          background: var(--shell-paper);
+          border-right: 1px solid var(--shell-line);
+        }
+        #app-shell .shell-rail .shell-bone {
+          width: 32px;
+          height: 32px;
+        }
+        #app-shell .shell-main {
+          left: 72px;
+        }
+      }
+      /* Formularios: sin barra inferior. Páginas públicas (inicio de sesión,
+         avisos legales): solo una tarjeta al centro, sin el marco de la app. */
+      html[data-shell="form"] #app-shell .shell-bottom-nav,
+      html[data-shell="public"] #app-shell .shell-frame {
+        display: none;
+      }
+      html[data-shell="public"] #app-shell .shell-public {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 16px;
+      }
+      #app-shell .shell-public-card {
+        box-sizing: border-box;
+        width: min(400px, 100%);
+        padding: 32px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        border-radius: 16px;
+        background: var(--shell-paper);
+        border: 1px solid var(--shell-line);
+      }
+      #app-shell .shell-public-card .shell-logo {
+        align-self: center;
+        width: 160px;
+        height: 56px;
+      }
+      #app-shell .shell-field {
+        height: 56px;
+      }
+      #app-shell .shell-button {
+        height: 44px;
+        border-radius: 8px;
+      }
+    </style>
   </head>
   <body>
+    <div id="app-shell" role="status" aria-label="Cargando la aplicación">
+      <div class="shell-frame">
+        <div class="shell-header">
+          <span class="shell-bone shell-menu-button"></span>
+          <span class="shell-bone shell-logo"></span>
+          <span class="shell-bone shell-avatar"></span>
+        </div>
+        <div class="shell-rail">
+          <span class="shell-bone"></span>
+          <span class="shell-bone"></span>
+          <span class="shell-bone"></span>
+          <span class="shell-bone"></span>
+          <span class="shell-bone"></span>
+          <span class="shell-bone"></span>
+        </div>
+        <div class="shell-main">
+          <span class="shell-bone shell-title"></span>
+          <span class="shell-bone shell-subtitle"></span>
+          <div class="shell-cards">
+            <span class="shell-bone shell-card"></span>
+            <span class="shell-bone shell-card"></span>
+            <span class="shell-bone shell-card"></span>
+          </div>
+          <span class="shell-bone shell-block"></span>
+        </div>
+        <div class="shell-bottom-nav">
+          <span class="shell-bone shell-nav-item"></span>
+          <span class="shell-bone shell-nav-item"></span>
+          <span class="shell-bone shell-nav-main"></span>
+          <span class="shell-bone shell-nav-item"></span>
+          <span class="shell-bone shell-nav-item"></span>
+        </div>
+      </div>
+      <div class="shell-public">
+        <div class="shell-public-card">
+          <span class="shell-bone shell-logo"></span>
+          <span class="shell-bone shell-field"></span>
+          <span class="shell-bone shell-field"></span>
+          <span class="shell-bone shell-button"></span>
+        </div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/app/main.tsx"></script>
   </body>

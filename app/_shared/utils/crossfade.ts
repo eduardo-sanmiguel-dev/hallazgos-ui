@@ -7,11 +7,87 @@ import { flushSync } from "react-dom";
 // el cambio es inmediato como antes.
 
 type ViewTransitionDocument = Pick<Document, "visibilityState"> & {
-  startViewTransition?: (update: () => void) => {
-    ready: Promise<unknown>;
-    finished?: Promise<unknown>;
-  };
+  startViewTransition?: (update: () => void) => ActiveTransition;
 };
+
+interface ActiveTransition {
+  ready: Promise<unknown>;
+  finished?: Promise<unknown>;
+  skipTransition?: () => void;
+}
+
+/** Lo mínimo del documento real que usa el rescate de clics. */
+export type ClickTarget = Pick<
+  Document,
+  "addEventListener" | "documentElement" | "elementFromPoint"
+>;
+
+/**
+ * Interruptible motion: mientras dura una transición, Chrome no deja tocar
+ * lo que fotografió (la raíz y los elementos con nombre) y el clic le llega
+ * a `<html>`: tocar otra pestaña a medio fundido no hacía nada. Al tocar, la
+ * transición salta a su final y el clic se entrega a lo que hay bajo el
+ * dedo. Fuera de una transición no intercepta nada.
+ */
+export function createClickRescue(doc: ClickTarget) {
+  let active: ActiveTransition | null = null;
+  let lost: { x: number; y: number } | null = null;
+
+  doc.addEventListener(
+    "pointerdown",
+    (event) => {
+      lost = null;
+      if (!active || event.target !== doc.documentElement) return;
+      active.skipTransition?.();
+      active = null;
+      lost = { x: event.clientX, y: event.clientY };
+    },
+    true,
+  );
+  doc.addEventListener(
+    "click",
+    (event) => {
+      const point = lost;
+      lost = null;
+      if (!point || event.target !== doc.documentElement) return;
+      const target = doc.elementFromPoint(point.x, point.y);
+      if (!target || target === doc.documentElement || !("click" in target)) return;
+      event.stopPropagation();
+      (target.closest("input, textarea, select") as HTMLElement | null)?.focus();
+      (target as HTMLElement).click();
+    },
+    true,
+  );
+
+  return {
+    track(transition: ActiveTransition) {
+      active = transition;
+      const release = () => {
+        if (active === transition) active = null;
+      };
+      transition.finished?.then(release, release);
+    },
+  };
+}
+
+type RescuableDocument = ClickTarget & {
+  startViewTransition?: (...args: never[]) => ActiveTransition;
+};
+
+/**
+ * Activa el rescate para toda transición del documento: las de `crossfade`
+ * y las que arranca React Router al navegar con `crossfade: true`.
+ */
+export function installClickRescue(doc: RescuableDocument | undefined = currentDocument()) {
+  const start = doc?.startViewTransition;
+  if (!doc || typeof start !== "function") return;
+  const rescue = createClickRescue(doc);
+  doc.startViewTransition = (...args) => {
+    const transition = start.apply(doc, args);
+    rescue.track(transition);
+    return transition;
+  };
+}
 
 interface CrossfadeEnv {
   document?: ViewTransitionDocument;

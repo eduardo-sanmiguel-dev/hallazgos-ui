@@ -217,3 +217,54 @@ test.describe("Hallazgos: quitar filtros", () => {
     expect(errors).toEqual([]);
   });
 });
+
+// Doherty: tras cambiar un filtro, la consulta espera 400 ms (una sola por
+// varias opciones seguidas) y la lista no cambiaba hasta que llegaba el
+// esqueleto. Ahora se atenúa con una barra desde el primer momento.
+test.describe("Hallazgos: respuesta inmediata al filtrar", () => {
+  test("la lista avisa que se va a actualizar antes de que salga la consulta", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    // Cuándo se ve el aviso (en la página) y cuándo sale cada consulta de la
+    // lista (desde la prueba); mismo reloj.
+    await page.addInitScript(() => {
+      const seen: number[] = [];
+      (window as unknown as { __updating: number[] }).__updating = seen;
+      new MutationObserver(() => {
+        // Atenuada y con la barra a la vez.
+        if (
+          document.querySelector(
+            '[data-list-updating] [role="progressbar"][aria-label="Actualizando la lista"]',
+          )
+        )
+          seen.push(Date.now());
+      }).observe(document, { subtree: true, childList: true, attributes: true });
+    });
+    const requests: number[] = [];
+    page.on("request", (request) => {
+      if (new URL(request.url()).pathname.endsWith("/api/v1/evidences")) requests.push(Date.now());
+    });
+    const updatingTimes = () =>
+      page.evaluate(() => (window as unknown as { __updating: number[] }).__updating);
+
+    await page.goto("/hallazgos");
+    await openFilters(page);
+    await expect(page.locator("[data-list-updating]")).toHaveCount(0);
+    const before = requests.length;
+
+    const byId = nextQuery(page, (v) => v.id === "1");
+    await page.getByLabel("ID(s)").fill("1");
+    // (No se espera a verla aquí: con la máquina cargada, los 400 ms pueden
+    // pasar antes de mirar. Lo anota la página.)
+    await byId;
+    const updating = await updatingTimes();
+    expect(requests.length).toBe(before + 1);
+    expect(updating.length).toBeGreaterThan(0);
+    // El aviso llegó antes que la consulta (la pausa de 400 ms).
+    expect(requests.at(-1)! - updating[0]).toBeGreaterThan(250);
+
+    // Ya consultando, el esqueleto toma su lugar y el aviso se va.
+    await expect(page.locator("[data-list-updating]")).toHaveCount(0);
+    await expect(page.getByRole("progressbar", { name: "Actualizando la lista" })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+});
