@@ -11,6 +11,7 @@ import {
   playEnter,
   splitTitle,
   titleCharStep,
+  scrollBehavior,
 } from "../../app/_shared/utils/pageEnter";
 
 // Entrada de una pantalla al navegar: título letra por letra y tarjetas
@@ -141,5 +142,12 @@ describe("Cuándo no se anima", () => {
   test("fuera del navegador (sin document ni matchMedia), no", () => {
     expect(canAnimateEnter({ prefersReducedMotion: () => false })).toBe(false);
     expect(canAnimateEnter({ document: visible })).toBe(true);
+  });
+});
+
+describe("Desplazamiento", () => {
+  test("suave, salvo con 'reducir movimiento' (instantáneo)", () => {
+    expect(scrollBehavior(() => false)).toBe("smooth");
+    expect(scrollBehavior(() => true)).toBe("auto");
   });
 });

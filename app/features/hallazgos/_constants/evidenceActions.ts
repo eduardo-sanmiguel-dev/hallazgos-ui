@@ -51,3 +51,31 @@ export function evidenceActionsFor({ userId, role, evidencePermissions }: Eviden
 }
 
 export type EvidenceActions = ReturnType<typeof evidenceActionsFor>;
+
+/** Opciones del menú de acciones de un hallazgo. */
+export type EvidenceMenuAction = "start" | "close" | "reassign" | "details" | "cancel";
+
+/** Siguiente paso del flujo para este usuario: iniciar si puede, si no cerrar. */
+export const nextStep = (actions: EvidenceActions, row: EvidenceRow): "start" | "close" | null =>
+  actions.canStart(row) ? "start" : actions.canClose(row) ? "close" : null;
+
+/**
+ * Secciones del menú, en orden: lo que avanza el hallazgo (iniciar → cerrar)
+ * y su gestión (reasignar); la consulta (ver detalle); y, aparte y al final,
+ * lo irreversible (cancelar). Con `primaryOutside` el siguiente paso ya está
+ * como botón (tarjetas de celular) y no se repite. Secciones vacías se omiten.
+ */
+export function evidenceMenuSections(
+  actions: EvidenceActions,
+  row: EvidenceRow,
+  { primaryOutside = false } = {},
+): EvidenceMenuAction[][] {
+  const step = primaryOutside ? nextStep(actions, row) : null;
+  const workflow: EvidenceMenuAction[] = [];
+  if (actions.canStart(row) && step !== "start") workflow.push("start");
+  if (actions.canClose(row) && step !== "close") workflow.push("close");
+  if (actions.canReassign(row)) workflow.push("reassign");
+  const sections = [workflow, ["details"] as EvidenceMenuAction[]];
+  if (actions.canCancel(row)) sections.push(["cancel"]);
+  return sections.filter((section) => section.length > 0);
+}

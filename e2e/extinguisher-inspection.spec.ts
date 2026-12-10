@@ -240,8 +240,23 @@ test.describe("Inspección de extintores", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const plant = await openWithCamera(page, String(TEAM_ID));
     await mockGet(page, `/emergency-teams/${TEAM_ID}`, emergencyTeam(plant.id));
+    // El desplazamiento hasta la tarjeta escaneada tampoco es suave: si lo
+    // fuera, el toque podía caer a media marcha en otro botón.
+    await page.evaluate(() => {
+      const main = document.querySelector("main#contenido")!;
+      (window as unknown as { __scrolls: number }).__scrolls = 0;
+      main.addEventListener(
+        "scroll",
+        () => (window as unknown as { __scrolls: number }).__scrolls++,
+      );
+    });
     await scan(page);
     const noCumple = concept(page, "Manómetro").getByRole("button", { name: "No cumple" });
+    await expect(noCumple).toBeInViewport();
+    await page.waitForTimeout(400);
+    expect(
+      await page.evaluate(() => (window as unknown as { __scrolls: number }).__scrolls),
+    ).toBeLessThanOrEqual(1);
     const { pressed, stretchPeak } = await pressAndRelease(page, noCumple);
     expect(pressed).toEqual({ x: 1, y: 1 });
     expect(stretchPeak).toBe(1);

@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { captureWrites, mockGet } from "./support/api";
 import { expect, test } from "./support/fixtures";
@@ -248,7 +248,7 @@ test.describe("Hallazgos: acciones", () => {
     await openList(page);
 
     // Abierto (comportamiento inseguro, vencido).
-    await (await openActions(page, 9001)).getByRole("menuitem", { name: "Ver detalles" }).click();
+    await (await openActions(page, 9001)).getByRole("menuitem", { name: "Ver detalle" }).click();
     const dialog = page.getByRole("dialog", { name: "Hallazgo #9001" });
     // Todo a la vista, sin pestañas: lo observado, el seguimiento por etapas,
     // los datos y los comentarios.
@@ -295,7 +295,7 @@ test.describe("Hallazgos: acciones", () => {
     await dialog.getByRole("button", { name: "Cerrar" }).click();
 
     // En progreso desde el menú; Cerrado y Cancelado desde el ojo.
-    await (await openActions(page, 9002)).getByRole("menuitem", { name: "Ver detalles" }).click();
+    await (await openActions(page, 9002)).getByRole("menuitem", { name: "Ver detalle" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.getByRole("dialog").getByRole("button", { name: "Cerrar" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -414,7 +414,11 @@ test.describe("Hallazgos: acciones", () => {
     const writes = await captureWrites(page);
     await openList(page);
 
-    await (await openActions(page, 9001)).getByRole("menuitem", { name: "En progreso" }).click();
+    await (
+      await openActions(page, 9001)
+    )
+      .getByRole("menuitem", { name: "Iniciar proceso" })
+      .click();
     const dialog = page.getByRole("dialog", {
       name: /^Iniciar hallazgo #\d+/,
     });
@@ -727,14 +731,15 @@ test.describe("Hallazgos: acciones", () => {
     await openList(page);
 
     await (await openActions(page, 9002)).getByRole("menuitem", { name: "Cancelar" }).click();
-    const confirm = page.getByRole("dialog", { name: "Confirmar cancelación" });
-    await expect(confirm).toContainText("#9002");
+    const confirm = page.getByRole("dialog", { name: "¿Cancelar el hallazgo #9002?" });
+    // Dice lo que de verdad pasa (antes "¿Desea cancelar/eliminar…?").
+    await expect(confirm).toContainText("seguirá en la lista");
     await confirm.getByRole("button", { name: "Volver" }).click();
     expect(writes).toEqual([]);
 
     await (await openActions(page, 9002)).getByRole("menuitem", { name: "Cancelar" }).click();
     await confirm.getByRole("button", { name: "Cancelar hallazgo" }).click();
-    await expect(toast(page, "Hallazgo eliminado correctamente")).toBeVisible();
+    await expect(toast(page, "Hallazgo #9002 cancelado")).toBeVisible();
     expect(writes[0]).toMatchObject({
       method: "DELETE",
       path: "/evidences/9002",
@@ -890,13 +895,13 @@ test.describe("Hallazgos: acciones", () => {
     await expect(rowOf(page, 9101)).not.toContainText("FA:");
     await expect(rowOf(page, 9102)).toContainText("FA:");
 
-    await (await openActions(page, 9101)).getByRole("menuitem", { name: "Ver detalles" }).click();
+    await (await openActions(page, 9101)).getByRole("menuitem", { name: "Ver detalle" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText("Registro", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Última actualización")).toHaveCount(0);
     await dialog.getByRole("button", { name: "Cerrar" }).click();
 
-    await (await openActions(page, 9102)).getByRole("menuitem", { name: "Ver detalles" }).click();
+    await (await openActions(page, 9102)).getByRole("menuitem", { name: "Ver detalle" }).click();
     await expect(page.getByRole("dialog").getByText("Última actualización")).toBeVisible();
   });
 });
@@ -1134,7 +1139,7 @@ test.describe("Hallazgos en celular: menú y paginación de las tarjetas", () =>
 
     const more = card(page, 9001).getByRole("button", { name: "Más acciones del hallazgo 9001" });
     await more.click();
-    await page.getByRole("menuitem", { name: "Ver detalles" }).click();
+    await page.getByRole("menuitem", { name: "Ver detalle" }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -1219,7 +1224,7 @@ test.describe("Hallazgos: shared element al abrir el detalle", () => {
 
       const card = page.getByRole("listitem", { name: "Hallazgo 9001" });
       await card.getByRole("button", { name: "Más acciones del hallazgo 9001" }).click();
-      await page.getByRole("menuitem", { name: "Ver detalles" }).click();
+      await page.getByRole("menuitem", { name: "Ver detalle" }).click();
       await expect(page.getByRole("dialog", { name: "Hallazgo #9001" })).toBeVisible();
       await expect.poll(async () => (await snapshots(page))[0]?.after).toEqual(ALL);
       expect((await snapshots(page))[0].before).toEqual(ALL);
@@ -1443,6 +1448,211 @@ test.describe("Hallazgos: el visor de fotos se desliza", () => {
   });
 });
 
+// Visor de fotos en escritorio: a la derecha, los datos de la foto que se ve
+// (antes todo era negro a los lados) y zoom con lupa: clic sobre la foto, la
+// rueda, los botones o + y -; ampliada, la foto sigue al cursor.
+test.describe("Hallazgos: visor con detalles y zoom", () => {
+  // Foto vertical (600×1200): en una pantalla ancha deja franjas a los lados.
+  const TALL_PHOTO = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1200"><rect width="600" height="1200" fill="#888"/></svg>`;
+  const CLOSED = EVIDENCES.map((item) =>
+    item.id === 9003 ? { ...item, descriptionSolution: "E2E se colocó la guarda" } : item,
+  );
+
+  const openViewer = async (page: Page, title: string) => {
+    await openList(page, { data: CLOSED });
+    await page.route("**/static/images/**", (route) =>
+      route.fulfill({ contentType: "image/svg+xml", body: TALL_PHOTO }),
+    );
+    await viewDetails(page, 9003);
+    await page
+      .getByRole("dialog", { name: "Hallazgo #9003" })
+      .getByRole("button", { name: new RegExp(`^${title} #9003 .*\\. Ver en grande$`) })
+      .click();
+    const viewer = page.getByRole("dialog", { name: /^Foto/ });
+    await expect(viewer).toBeVisible();
+    await page.waitForFunction(() =>
+      document.getAnimations().every((animation) => animation.playState !== "running"),
+    );
+    return viewer;
+  };
+
+  const slide = (page: Page) => page.locator("[data-photo-slide]:not([inert])");
+  const photoLoaded = (page: Page) =>
+    expect
+      .poll(() =>
+        slide(page)
+          .locator("img")
+          .evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0),
+      )
+      .toBe(true);
+  const transformOf = (page: Page) =>
+    slide(page)
+      .locator("img")
+      .evaluate((img) => new DOMMatrix(getComputedStyle(img).transform).a);
+  const zoomLabel = (page: Page) => page.locator("[data-photo-zoom]");
+
+  test("los datos de cada foto van a la derecha y se pueden ocultar", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const viewer = await openViewer(page, "Foto de la solución");
+    const details = viewer.getByRole("complementary", { name: "Detalles del hallazgo" });
+    await expect(details).toBeVisible();
+    await expect(details).toContainText("Hallazgo #9003 · Planta E2E");
+    await expect(details).toContainText("Condición insegura");
+    // La etapa de la foto: quién la cerró y cómo se resolvió.
+    const stage = details.getByRole("region", { name: "Esta foto" });
+    await expect(stage.getByRole("heading", { name: "Cerrado" })).toBeVisible();
+    await expect(stage).toContainText("E2E Quien cerró");
+    await expect(stage).toContainText("Cómo se resolvió");
+    await expect(stage).toContainText("E2E se colocó la guarda");
+    await expect(details).toContainText("E2E Supervisor");
+    // La foto ocupa el resto, sin quedar debajo del panel.
+    const strip = (await page.locator("[data-photo-strip]").boundingBox())!;
+    const panel = (await details.boundingBox())!;
+    expect(strip.x + strip.width).toBeLessThanOrEqual(panel.x + 1);
+    expect(panel.width).toBe(360);
+
+    // Otra foto: el panel cambia a su etapa.
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("dialog", { name: "Foto del hallazgo" })).toBeVisible();
+    await expect(stage.getByRole("heading", { name: "Reportado" })).toBeVisible();
+    await expect(stage).toContainText("E2E Autor");
+    await expect(stage).toContainText("Lo que se observó");
+    await expect(stage).toContainText("E2E descripción del hallazgo");
+    await page.keyboard.press("ArrowRight");
+    await expect(stage.getByRole("heading", { name: "En progreso" })).toBeVisible();
+    await expect(stage).toContainText("E2E Quien inició");
+
+    // Se oculta para ver la foto más grande, y sigue en la misma foto.
+    const toggle = viewer.getByRole("button", { name: "Detalles del hallazgo" });
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await toggle.click();
+    await expect(details).toHaveCount(0);
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("dialog", { name: "Foto del progreso" })).toContainText("2 de 3");
+    await expect
+      .poll(() =>
+        page
+          .locator("[data-photo-strip]")
+          .evaluate((node: HTMLElement) => node.scrollLeft / node.clientWidth),
+      )
+      .toBe(1);
+    await toggle.click();
+    await expect(details).toBeVisible();
+
+    // En pantallas angostas no hay panel: la foto ocupa todo.
+    await page.setViewportSize({ width: 600, height: 900 });
+    await expect(details).toHaveCount(0);
+    await expect(toggle).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("la lupa amplía con clic donde se apunta y Escape la regresa", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const viewer = await openViewer(page, "Foto del hallazgo");
+    await photoLoaded(page);
+    const box = (await slide(page).boundingBox())!;
+    const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const cursor = () => slide(page).evaluate((node) => getComputedStyle(node).cursor);
+    // Franja negra a la izquierda de la foto, lejos de la flecha y del título.
+    const band = { x: box.x + 120, y: box.y + 200 };
+
+    // En la franja negra no hay lupa; sobre la foto, sí.
+    await page.mouse.move(band.x, band.y);
+    expect(await cursor()).not.toBe("zoom-in");
+    await page.mouse.move(center.x, center.y);
+    await expect.poll(cursor).toBe("zoom-in");
+    // Clic en la franja: no amplía.
+    await page.mouse.click(band.x, band.y);
+    await expect(page.getByRole("dialog", { name: "Foto del hallazgo" })).toBeVisible();
+    await expect(zoomLabel(page)).toHaveText("100 %");
+
+    // Clic sobre la foto: 250 %, centrado en ese punto.
+    const aim = { x: center.x + 60, y: center.y - 200 };
+    await page.mouse.click(aim.x, aim.y);
+    await expect(zoomLabel(page)).toHaveText("250 %");
+    await expect.poll(() => transformOf(page)).toBe(2.5);
+    await expect.poll(cursor).toBe("zoom-out");
+    const origin = () =>
+      slide(page)
+        .locator("img")
+        .evaluate((img) => getComputedStyle(img).transformOrigin);
+    expect(await origin()).toBe(`${aim.x - box.x}px ${aim.y - box.y}px`);
+    // Ampliada, deslizar de lado no cambia de foto.
+    await expect(page.locator("[data-photo-strip]")).toHaveCSS("overflow-x", "hidden");
+    // La foto sigue al cursor.
+    await page.mouse.move(center.x - 40, center.y + 100);
+    expect(await origin()).toBe(`${center.x - 40 - box.x}px ${center.y + 100 - box.y}px`);
+
+    // Escape primero la regresa; el visor sigue abierto.
+    await page.keyboard.press("Escape");
+    await expect(zoomLabel(page)).toHaveText("100 %");
+    await expect.poll(() => transformOf(page)).toBe(1);
+    await expect(viewer).toBeVisible();
+
+    // Otro clic amplía y otro la regresa.
+    await page.mouse.click(center.x, center.y);
+    await expect(zoomLabel(page)).toHaveText("250 %");
+    await page.mouse.click(center.x, center.y);
+    await expect(zoomLabel(page)).toHaveText("100 %");
+
+    // Cambiar de foto la deja completa.
+    await page.mouse.click(center.x, center.y);
+    await expect(zoomLabel(page)).toHaveText("250 %");
+    await page.getByRole("button", { name: "Foto siguiente" }).click();
+    await expect(page.getByRole("dialog", { name: "Foto del progreso" })).toBeVisible();
+    await expect(zoomLabel(page)).toHaveText("100 %");
+
+    // Escape sin zoom cierra el visor.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: /^Foto/ })).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
+  test("la rueda, los botones y el teclado acercan y alejan", async ({ page }) => {
+    const viewer = await openViewer(page, "Foto del hallazgo");
+    await photoLoaded(page);
+    const box = (await slide(page).boundingBox())!;
+    const zoomOut = viewer.getByRole("button", { name: "Alejar" });
+    const zoomIn = viewer.getByRole("button", { name: "Acercar" });
+    await expect(zoomOut).toBeDisabled();
+
+    // Rueda sobre la foto: acerca; hacia abajo, aleja hasta completa.
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -300);
+    await expect.poll(() => transformOf(page)).toBeGreaterThan(1.3);
+    await page.mouse.wheel(0, 2000);
+    await expect(zoomLabel(page)).toHaveText("100 %");
+    // Rueda sobre la franja negra (sin zoom): no hace nada.
+    await page.mouse.move(box.x + 120, box.y + 200);
+    await page.mouse.wheel(0, -300);
+    await page.waitForTimeout(200);
+    await expect(zoomLabel(page)).toHaveText("100 %");
+
+    // Botones.
+    await zoomIn.click();
+    await expect(zoomLabel(page)).toHaveText("150 %");
+    await zoomIn.click();
+    await expect(zoomLabel(page)).toHaveText("225 %");
+    await zoomOut.click();
+    await expect(zoomLabel(page)).toHaveText("150 %");
+    // El porcentaje regresa a la foto completa.
+    await zoomLabel(page).click();
+    await expect(zoomLabel(page)).toHaveText("100 %");
+
+    // Teclado: + y - , 0 la deja completa.
+    await page.keyboard.press("+");
+    await page.keyboard.press("+");
+    await expect(zoomLabel(page)).toHaveText("225 %");
+    await page.keyboard.press("-");
+    await expect(zoomLabel(page)).toHaveText("150 %");
+    await page.keyboard.press("0");
+    await expect(zoomLabel(page)).toHaveText("100 %");
+    for (let step = 0; step < 6; step += 1) await page.keyboard.press("+");
+    await expect(zoomLabel(page)).toHaveText("500 %");
+    await expect(zoomIn).toBeDisabled();
+  });
+});
+
 // Rubber banding: en celular, jalar la lista hacia abajo desde arriba la
 // actualiza (instalada como app no existe el gesto del navegador; en el
 // navegador recargaba la página completa). El contenido baja con resistencia
@@ -1584,7 +1794,7 @@ test.describe("Hallazgos: comentarios al instante", () => {
 
   const openComments = async (page: Page) => {
     await openList(page);
-    await (await openActions(page, 9001)).getByRole("menuitem", { name: "Ver detalles" }).click();
+    await (await openActions(page, 9001)).getByRole("menuitem", { name: "Ver detalle" }).click();
     const dialog = page.getByRole("dialog", { name: "Hallazgo #9001" });
     await expect(dialog.getByText("E2E comentario previo")).toBeVisible();
     return dialog;
@@ -1878,7 +2088,8 @@ test.describe("Hallazgos: lanzar la foto cierra el visor", () => {
     await openPhoto(page);
     await touchDrag(page, { x: 300, y: 420 }, { x: 80, y: 430 });
     await page.waitForTimeout(500);
-    await expect(viewer(page)).toBeVisible();
+    // Sigue abierto, en esta foto o en la siguiente (con inercia puede pasar).
+    await expect(page.getByRole("dialog", { name: /^Foto del (hallazgo|progreso)/ })).toBeVisible();
     expect(await flings(page)).toEqual([]);
   });
 
@@ -1889,5 +2100,94 @@ test.describe("Hallazgos: lanzar la foto cierra el visor", () => {
     await touchDrag(page, { x: 195, y: 420 }, { x: 198, y: 540 });
     await expect(viewer(page)).toHaveCount(0);
     expect(await flings(page)).toEqual([]);
+  });
+});
+
+// Menú de acciones: orden por flujo, color solo para el siguiente paso y lo
+// irreversible (antes un color distinto por opción, una cámara para cerrar y
+// un bote de basura para cancelar, que no borra).
+test.describe("Hallazgos: menú de acciones", () => {
+  const items = (menu: Locator) => menu.getByRole("menuitem").allInnerTexts();
+
+  test("ordena por flujo, destaca el siguiente paso y deja cancelar aparte, en rojo", async ({
+    page,
+  }) => {
+    await openList(page);
+    const menu = await openActions(page, 9001);
+    await expect(menu).toHaveAccessibleName("Acciones del hallazgo 9001");
+    // A qué hallazgo afecta, sin ser una opción.
+    await expect(menu.getByText("Hallazgo #9001 · Abierto")).toBeVisible();
+    expect(await items(menu)).toEqual([
+      "Iniciar proceso",
+      "Reasignar responsables",
+      "Ver detalle",
+      "Cancelar hallazgo",
+    ]);
+    // Tres secciones: flujo · consulta · irreversible.
+    await expect(menu.getByRole("separator")).toHaveCount(2);
+    // El foco empieza en el siguiente paso.
+    await expect(menu.getByRole("menuitem", { name: "Iniciar proceso" })).toBeFocused();
+
+    const start = menu.getByRole("menuitem", { name: "Iniciar proceso" });
+    const reassign = menu.getByRole("menuitem", { name: "Reasignar responsables" });
+    const cancel = menu.getByRole("menuitem", { name: "Cancelar hallazgo" });
+    await expect(start).toHaveAttribute("data-emphasis", "next-step");
+    await expect(cancel).toHaveAttribute("data-emphasis", "destructive");
+    await expect(reassign).not.toHaveAttribute("data-emphasis");
+
+    const color = (item: Locator, part: string) =>
+      item
+        .locator(part)
+        .first()
+        .evaluate((node) => getComputedStyle(node).color);
+    // Íconos neutros salvo el siguiente paso; cancelar, ícono y texto en rojo.
+    expect(await color(start, ".MuiListItemIcon-root")).not.toBe(
+      await color(reassign, ".MuiListItemIcon-root"),
+    );
+    expect(await color(cancel, ".MuiListItemIcon-root")).toBe(
+      await color(cancel, ".MuiListItemText-root span"),
+    );
+    expect(await color(cancel, ".MuiListItemText-root span")).not.toBe(
+      await color(reassign, ".MuiListItemText-root span"),
+    );
+  });
+
+  test("un supervisor asignado ve iniciar y cerrar, y no cancelar", async ({ page }) => {
+    await openList(page, { asSupervisor: true });
+    const menu = await openActions(page, 9001);
+    expect(await items(menu)).toEqual([
+      "Iniciar proceso",
+      "Cerrar hallazgo",
+      "Reasignar responsables",
+      "Ver detalle",
+    ]);
+    await expect(menu.getByRole("separator")).toHaveCount(1);
+  });
+
+  test("ver detalle desde el menú abre el detalle", async ({ page }) => {
+    await openList(page);
+    await (await openActions(page, 9001)).getByRole("menuitem", { name: "Ver detalle" }).click();
+    await expect(page.getByRole("dialog", { name: "Hallazgo #9001" })).toBeVisible();
+  });
+
+  test.describe("en celular", () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test("el siguiente paso es el botón de la tarjeta y no se repite en el menú", async ({
+      page,
+    }) => {
+      await openList(page, { asSupervisor: true });
+      const card = page.getByRole("listitem", { name: "Hallazgo 9001" });
+      await expect(card.getByRole("button", { name: "Iniciar" })).toBeVisible();
+      await card.getByRole("button", { name: "Más acciones del hallazgo 9001" }).click();
+      const menu = page.getByRole("menu");
+      expect(await items(menu)).toEqual([
+        "Cerrar hallazgo",
+        "Reasignar responsables",
+        "Ver detalle",
+      ]);
+      // Sin repetir el botón, ninguna opción se destaca.
+      await expect(menu.locator("[data-emphasis=next-step]")).toHaveCount(0);
+    });
   });
 });

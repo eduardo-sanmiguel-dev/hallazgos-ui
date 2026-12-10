@@ -2,23 +2,15 @@ import { Dispatch, SetStateAction, useState } from "react";
 
 import { useMutation } from "@tanstack/react-query";
 
-import { Menu } from "@mui/material";
-import { MenuItem } from "@mui/material";
-import { ListItemIcon } from "@mui/material";
-import { ListItemText } from "@mui/material";
-import InfoIcon from "@mui/icons-material/Info";
-import VisibilityIcon from "@mui/icons-material/Visibility";
+import VisibilityIcon from "@mui/icons-material/VisibilityRounded";
 import { Stack } from "@mui/material";
 import { Tooltip } from "@mui/material";
-import AddAPhotoIcon from "@mui/icons-material/AddAPhoto";
-import DeleteIcon from "@mui/icons-material/Delete";
-import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutlineOutlined";
-import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
 import IconButton from "@mui/material/IconButton";
 import { useMediaQuery } from "@mui/material";
 import type { Theme } from "@mui/material/styles";
 
-import { durantionToTime, notify, stringToDateWithTime, updatedDateLabel } from "@shared/utils";
+import { durantionToTime, stringToDateWithTime, updatedDateLabel } from "@shared/utils";
+import { endings, showEnding } from "@shared/utils/endings";
 import { StyledTableCell, StyledTableRow } from "@shared/components/TableDefault";
 import { STATUS_CLOSED } from "@shared/constants";
 import EvidencePreview from "./EvidencePreview";
@@ -32,6 +24,8 @@ import CloseEvidence from "./CloseEvidence";
 import StartProcessEvidence from "./StartProcessEvidence";
 import ReassignResponsiblesEvidence from "./ReassignResponsiblesEvidence";
 import EvidenceCards, { responsiblesLabel } from "./EvidenceCards";
+import EvidenceActionsMenu from "./EvidenceActionsMenu";
+import type { EvidenceMenuAction } from "../_constants/evidenceActions";
 import { useEvidenceActions } from "./useEvidenceActions";
 import { EvidencesService } from "@services";
 import type { EvidenceRow } from "@interfaces";
@@ -218,7 +212,7 @@ export default function TableEvidences({
   const removeMutation = useMutation({
     mutationFn: (id: number) => EvidencesService.remove(id),
     onSuccess: (_, id) => {
-      notify("Hallazgo eliminado correctamente", true);
+      showEnding(endings.evidenceCancelled(id));
       refreshAfterAction(id);
     },
   });
@@ -228,8 +222,10 @@ export default function TableEvidences({
   // Antes los dos botones del aviso decían "Cancelar".
   const confirmRemoveEvidence = async (row: EvidenceRow) => {
     await confirm({
-      title: "Confirmar cancelación",
-      description: `¿Desea cancelar/eliminar el hallazgo #${row.id}?`,
+      // Antes "¿Desea cancelar/eliminar…?": no se borra, pasa a Cancelado.
+      title: `¿Cancelar el hallazgo #${row.id}?`,
+      description:
+        "Pasará a Cancelado: seguirá en la lista, pero ya no se podrá iniciar, cerrar ni reasignar.",
       confirmLabel: "Cancelar hallazgo",
       cancelLabel: "Volver",
       tone: "danger",
@@ -238,6 +234,17 @@ export default function TableEvidences({
   };
 
   const isActiveStatus = actions.isActive;
+
+  // Lo elegido en el menú de acciones (tabla y tarjetas).
+  const runAction = (action: EvidenceMenuAction, row: EvidenceRow, origin?: Element | null) => {
+    if (action === "details") openDetails(row, origin);
+    else if (action === "start") setIdRowProcess(row.id);
+    else if (action === "close") {
+      setIdRow(row.id);
+      setEvidenceCurrent(row);
+    } else if (action === "reassign") setEvidenceReassignCurrent(row);
+    else void confirmRemoveEvidence(row);
+  };
 
   const openActionsMenu = (event: React.MouseEvent<HTMLButtonElement>, rowId: number) => {
     setMenuAnchorEl(event.currentTarget);
@@ -310,14 +317,7 @@ export default function TableEvidences({
         <EvidenceCards
           rows={rows}
           actions={actions}
-          onDetails={openDetails}
-          onStart={(row) => setIdRowProcess(row.id)}
-          onClose={(row) => {
-            setIdRow(row.id);
-            setEvidenceCurrent(row);
-          }}
-          onReassign={(row) => setEvidenceReassignCurrent(row)}
-          onCancel={(row) => confirmRemoveEvidence(row)}
+          onAction={runAction}
           isBusy={removeMutation.isPending}
           page={page}
           setPage={setPage}
@@ -646,85 +646,6 @@ export default function TableEvidences({
                     <MoreVertIcon />
                   </IconButton>
                 )}
-
-                <Menu
-                  anchorEl={menuAnchorEl}
-                  open={menuRowId === row.id && Boolean(menuAnchorEl)}
-                  onClose={closeActionsMenu}
-                  anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-                  transformOrigin={{ vertical: "top", horizontal: "left" }}
-                >
-                  <MenuItem
-                    onClick={() => {
-                      const origin = menuAnchorEl;
-                      closeActionsMenu();
-                      openDetails(row, origin);
-                    }}
-                  >
-                    <ListItemIcon sx={{ color: "text.brand" }}>
-                      <InfoIcon fontSize="small" />
-                    </ListItemIcon>
-                    <ListItemText>Ver detalles</ListItemText>
-                  </MenuItem>
-
-                  {actions.canStart(row) && (
-                    <MenuItem
-                      onClick={() => {
-                        closeActionsMenu();
-                        setIdRowProcess(row.id);
-                      }}
-                    >
-                      <ListItemIcon sx={{ color: "info.main" }}>
-                        <PlayCircleOutlineIcon fontSize="small" />
-                      </ListItemIcon>
-                      <ListItemText>En progreso</ListItemText>
-                    </MenuItem>
-                  )}
-
-                  {actions.canClose(row) && (
-                    <MenuItem
-                      onClick={() => {
-                        closeActionsMenu();
-                        setIdRow(row.id);
-                        setEvidenceCurrent(row);
-                      }}
-                    >
-                      <ListItemIcon sx={{ color: "warning.main" }}>
-                        <AddAPhotoIcon fontSize="small" />
-                      </ListItemIcon>
-                      <ListItemText>Cerrar hallazgo</ListItemText>
-                    </MenuItem>
-                  )}
-
-                  {actions.canReassign(row) && (
-                    <MenuItem
-                      onClick={() => {
-                        closeActionsMenu();
-                        setEvidenceReassignCurrent(row);
-                      }}
-                    >
-                      <ListItemIcon sx={{ color: "success.main" }}>
-                        <PersonAddAlt1Icon fontSize="small" />
-                      </ListItemIcon>
-                      <ListItemText>Reasignar</ListItemText>
-                    </MenuItem>
-                  )}
-
-                  {actions.canCancel(row) && (
-                    <MenuItem
-                      onClick={() => {
-                        closeActionsMenu();
-                        void confirmRemoveEvidence(row);
-                      }}
-                      disabled={removeMutation.isPending}
-                    >
-                      <ListItemIcon sx={{ color: "error.main" }}>
-                        <DeleteIcon fontSize="small" />
-                      </ListItemIcon>
-                      <ListItemText>Cancelar</ListItemText>
-                    </MenuItem>
-                  )}
-                </Menu>
               </StyledTableCell>
             </StyledTableRow>
           )}
@@ -735,6 +656,15 @@ export default function TableEvidences({
           count={countEvidence}
         />
       )}
+      {/* Uno solo para todas las filas (antes uno por fila). */}
+      <EvidenceActionsMenu
+        row={isPhone ? null : (rows.find(({ id }) => id === menuRowId) ?? null)}
+        anchorEl={menuAnchorEl}
+        actions={actions}
+        busy={removeMutation.isPending}
+        onDismiss={closeActionsMenu}
+        onSelect={runAction}
+      />
       {confirmDialog}
     </>
   );

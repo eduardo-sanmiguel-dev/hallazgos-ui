@@ -32,6 +32,7 @@ import DetailSection, { DetailField, DetailFieldList } from "@shared/components/
 import EvidenceDeadline from "./EvidenceDeadline";
 import EvidenceComments from "./EvidenceComments";
 import EvidencePhotoViewer, { EvidencePhoto } from "./EvidencePhotoViewer";
+import EvidencePhotoDetails, { dateWithWho, evidencePlace } from "./EvidencePhotoDetails";
 import { usePhotoStatus } from "@routes/hallazgos/_lib/photoStatus";
 import { canCrossfade, sharedElementTransition } from "@shared/utils/crossfade";
 import { SHARED_EVIDENCE_NAMES, findPhotoThumb, findPhotoViewer } from "../_lib/sharedEvidence";
@@ -279,7 +280,7 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
     imgEvidence && photo("evidence", imgEvidence),
     imgProcess && photo("process", imgProcess),
     imgSolution && photo("solution", imgSolution),
-  ].filter(Boolean) as (EvidencePhoto & { key: string })[];
+  ].filter(Boolean) as (EvidencePhoto & { key: EvidencePhotoKind })[];
 
   const thumb = (key: string) => {
     const index = photos.findIndex((photo) => photo.key === key);
@@ -308,14 +309,8 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
   const isClosed = status === STATUS_CLOSED;
   const isStarted = !!startProcessDate || !!imgProcess;
   const photoRequired = requiresPhotoEvidence(evidenceCurrent.mainType);
-  // "fecha · quién". Sin quién en hallazgos anteriores a que se registrara.
-  const withWho = (date: string, who?: { name: string } | null) =>
-    who?.name ? `${date} · ${who.name}` : date;
-
-  // Zona › lugar, sin repetir cuando se llaman igual.
-  const place = [evidenceCurrent.zone.area?.name, evidenceCurrent.zone.name]
-    .filter((name, index, names) => name && names.indexOf(name) === index)
-    .join(" › ");
+  const withWho = dateWithWho;
+  const place = evidencePlace(evidenceCurrent);
 
   return (
     <Box
@@ -542,6 +537,9 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
         index={photoIndex}
         onChange={changePhoto}
         sharedTransition={photoShared}
+        details={(index) => (
+          <EvidencePhotoDetails evidence={evidenceCurrent} kind={photos[index].key} />
+        )}
       />
     </Box>
   );

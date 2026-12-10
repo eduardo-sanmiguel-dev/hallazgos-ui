@@ -33,6 +33,22 @@ test.describe("Volver arriba", () => {
     });
   }
 
+  test("con 'reducir movimiento' regresa al inicio de inmediato, sin desplazarse suave", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/hallazgos");
+    await page.waitForLoadState("networkidle");
+    await scrollContent(page, 1200);
+    await expect(fab(page)).toBeVisible();
+    // Se lee en el mismo turno del clic: suave, aún iría a medio camino.
+    const top = await fab(page).evaluate((button: HTMLElement) => {
+      button.click();
+      return document.querySelector("main#contenido")!.scrollTop;
+    });
+    expect(top).toBe(0);
+  });
+
   test("no aparece en formularios", async ({ page }) => {
     await page.goto("/hallazgos/form");
     await page.waitForLoadState("networkidle");

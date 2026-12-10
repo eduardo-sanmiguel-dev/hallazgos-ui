@@ -50,6 +50,15 @@ const systemPrefersReducedMotion = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/**
+ * Desplazamiento suave salvo con "reducir movimiento": ahí es instantáneo.
+ * Antes el escáner de extintores y "Volver arriba" se desplazaban suave
+ * siempre (y un toque a media marcha podía caer en otro botón).
+ */
+export const scrollBehavior = (
+  prefersReducedMotion: () => boolean = systemPrefersReducedMotion,
+): ScrollBehavior => (prefersReducedMotion() ? "auto" : "smooth");
+
 /** Si conviene animar ahora. */
 export function canAnimateEnter({
   document: doc = typeof document === "undefined" ? undefined : document,

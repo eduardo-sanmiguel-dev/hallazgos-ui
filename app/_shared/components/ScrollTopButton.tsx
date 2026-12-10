@@ -6,6 +6,7 @@ import { useScrollTrigger } from "@mui/material";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 
 import { BOTTOM_NAV_HEIGHT, isFormPath, useBottomNavVisible } from "./MobileBottomNav";
+import { scrollBehavior } from "@shared/utils/pageEnter";
 
 // Desplazamiento (px) a partir del cual vale la pena ofrecer volver arriba.
 export const SCROLL_TOP_THRESHOLD = 400;
@@ -29,7 +30,7 @@ export default function ScrollTopButton({ target }: { target: HTMLElement | null
   if (isFormPath(pathname)) return null;
 
   const handleClick = () => {
-    target?.scrollTo({ top: 0, behavior: "smooth" });
+    target?.scrollTo({ top: 0, behavior: scrollBehavior() });
     // El botón desaparece: el foco pasa al contenido y no se pierde.
     target?.focus({ preventScroll: true });
   };

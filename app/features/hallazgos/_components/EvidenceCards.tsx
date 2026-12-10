@@ -4,20 +4,11 @@ import { Box } from "@mui/material";
 import { Button } from "@mui/material";
 import { IconButton } from "@mui/material";
 import { Link } from "@mui/material";
-import { ListItemIcon } from "@mui/material";
-import { ListItemText } from "@mui/material";
-import { Menu } from "@mui/material";
-import { MenuItem } from "@mui/material";
 import { Paper } from "@mui/material";
 import { Stack } from "@mui/material";
 import { TablePagination } from "@mui/material";
 import { Typography } from "@mui/material";
-import AddAPhotoIcon from "@mui/icons-material/AddAPhoto";
-import DeleteIcon from "@mui/icons-material/Delete";
-import InfoIcon from "@mui/icons-material/Info";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
-import PersonAddAlt1Icon from "@mui/icons-material/PersonAddAlt1";
-import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutlineOutlined";
 
 import { constants } from "@constants";
 import { useStaggerNewItems } from "@hooks/useStaggerNewItems";
@@ -28,6 +19,8 @@ import TablePaginationActions from "@shared/components/TablePaginationActions";
 import { getDeadline } from "@routes/hallazgos/_constants/priorityOptions";
 import EvidenceDeadline from "./EvidenceDeadline";
 import type { EvidenceActions } from "./useEvidenceActions";
+import EvidenceActionsMenu, { EVIDENCE_ACTION_ICONS } from "./EvidenceActionsMenu";
+import { nextStep, type EvidenceMenuAction } from "../_constants/evidenceActions";
 
 export const responsiblesLabel = (row: EvidenceRow) =>
   (row.responsibles.length > 0 ? row.responsibles : row.supervisors)
@@ -38,11 +31,9 @@ interface Props {
   rows: EvidenceRow[];
   actions: EvidenceActions;
   // `origin`: elemento dentro de la tarjeta (shared element, ver _lib/sharedEvidence).
-  onDetails: (row: EvidenceRow, origin?: Element | null) => void;
-  onStart: (row: EvidenceRow) => void;
-  onClose: (row: EvidenceRow) => void;
-  onReassign: (row: EvidenceRow) => void;
-  onCancel: (row: EvidenceRow) => void;
+  /** Acción elegida (menú o botón de la tarjeta). `origin`: elemento dentro
+   * de la tarjeta (shared element, ver _lib/sharedEvidence). */
+  onAction: (action: EvidenceMenuAction, row: EvidenceRow, origin?: Element | null) => void;
   isBusy?: boolean;
   page: number;
   setPage: (page: number) => void;
@@ -58,11 +49,7 @@ interface Props {
 export default function EvidenceCards({
   rows,
   actions,
-  onDetails,
-  onStart,
-  onClose,
-  onReassign,
-  onCancel,
+  onAction,
   isBusy = false,
   page,
   setPage,
@@ -82,17 +69,6 @@ export default function EvidenceCards({
   // Al cambiar de página o de filtro, las tarjetas nuevas entran escalonadas.
   const listRef = useStaggerNewItems<HTMLUListElement>(rows);
 
-  // Del menú: se cierra antes de abrir el diálogo de la acción.
-  const fromMenu = (action: (row: EvidenceRow) => void) => () => {
-    const row = menu?.row;
-    closeMenu();
-    if (row) action(row);
-  };
-
-  const menuRow = menu?.row;
-  // La acción principal no se repite en el menú.
-  const menuShowsClose = !!menuRow && actions.canClose(menuRow) && actions.canStart(menuRow);
-
   return (
     <Box>
       {rows.length === 0 ? (
@@ -108,11 +84,7 @@ export default function EvidenceCards({
           sx={{ listStyle: "none", m: 0, p: 0 }}
         >
           {rows.map((row) => {
-            const primary = actions.canStart(row)
-              ? "start"
-              : actions.canClose(row)
-                ? "close"
-                : null;
+            const primary = nextStep(actions, row);
             const responsibles = responsiblesLabel(row);
             const deadline = getDeadline(row);
             const overdue = deadline?.state === "overdue";
@@ -139,7 +111,7 @@ export default function EvidenceCards({
                 onClick={(event) => {
                   const target = event.target as HTMLElement;
                   if (target.closest("button, a, [role='button']")) return;
-                  onDetails(row, event.currentTarget);
+                  onAction("details", row, event.currentTarget);
                 }}
               >
                 <Stack
@@ -154,7 +126,7 @@ export default function EvidenceCards({
                     component="button"
                     variant="subtitle1"
                     underline="hover"
-                    onClick={(event) => onDetails(row, event.currentTarget)}
+                    onClick={(event) => onAction("details", row, event.currentTarget)}
                     data-shared-element="title"
                     sx={{ fontWeight: 700, color: "text.primary" }}
                   >
@@ -218,9 +190,13 @@ export default function EvidenceCards({
                       variant="outlined"
                       fullWidth
                       startIcon={
-                        primary === "start" ? <PlayCircleOutlineIcon /> : <AddAPhotoIcon />
+                        primary === "start" ? (
+                          <EVIDENCE_ACTION_ICONS.start />
+                        ) : (
+                          <EVIDENCE_ACTION_ICONS.close />
+                        )
                       }
-                      onClick={() => (primary === "start" ? onStart(row) : onClose(row))}
+                      onClick={() => onAction(primary, row)}
                     >
                       {primary === "start" ? "Iniciar" : "Cerrar"}
                     </Button>
@@ -240,49 +216,16 @@ export default function EvidenceCards({
         </Stack>
       )}
 
-      <Menu
-        anchorEl={menu?.anchor}
-        open={!!menu}
-        onClose={closeMenu}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-        transformOrigin={{ vertical: "top", horizontal: "right" }}
-      >
-        <MenuItem
-          onClick={() => {
-            const origin = menu?.anchor;
-            fromMenu((row) => onDetails(row, origin))();
-          }}
-        >
-          <ListItemIcon sx={{ color: "text.brand" }}>
-            <InfoIcon fontSize="small" />
-          </ListItemIcon>
-          <ListItemText>Ver detalles</ListItemText>
-        </MenuItem>
-        {menuShowsClose && (
-          <MenuItem onClick={fromMenu(onClose)}>
-            <ListItemIcon sx={{ color: "warning.main" }}>
-              <AddAPhotoIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>Cerrar hallazgo</ListItemText>
-          </MenuItem>
-        )}
-        {menuRow && actions.canReassign(menuRow) && (
-          <MenuItem onClick={fromMenu(onReassign)}>
-            <ListItemIcon sx={{ color: "success.main" }}>
-              <PersonAddAlt1Icon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>Reasignar</ListItemText>
-          </MenuItem>
-        )}
-        {menuRow && actions.canCancel(menuRow) && (
-          <MenuItem onClick={fromMenu(onCancel)} disabled={isBusy}>
-            <ListItemIcon sx={{ color: "error.main" }}>
-              <DeleteIcon fontSize="small" />
-            </ListItemIcon>
-            <ListItemText>Cancelar</ListItemText>
-          </MenuItem>
-        )}
-      </Menu>
+      <EvidenceActionsMenu
+        row={menu?.row ?? null}
+        anchorEl={menu?.anchor ?? null}
+        actions={actions}
+        primaryOutside
+        align="right"
+        busy={isBusy}
+        onDismiss={closeMenu}
+        onSelect={onAction}
+      />
 
       <TablePagination
         component="div"

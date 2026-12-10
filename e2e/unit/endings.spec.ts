@@ -43,6 +43,13 @@ describe("Finales de los flujos", () => {
     });
   });
 
+  test("cancelar dice que sigue en la lista (no que se eliminó)", () => {
+    expect(endings.evidenceCancelled(12)).toEqual({
+      title: "Hallazgo #12 cancelado",
+      detail: "Sigue en la lista con estatus Cancelado.",
+    });
+  });
+
   test("lo que queda tras cerrar, en singular, plural y cero", () => {
     expect(endings.openAfterClose(0)).toBe("Ya no tienes hallazgos abiertos a tu cargo.");
     expect(endings.openAfterClose(1)).toBe("Te queda 1 hallazgo abierto a tu cargo.");

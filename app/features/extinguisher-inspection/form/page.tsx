@@ -61,6 +61,7 @@ import { EvaluationCard } from "./_components/EvaluationCard";
 import { EvaluationSummary } from "./_components/EvaluationSummary";
 import { CAMERA_PROMPT_HINT, cameraPermissionState } from "@shared/utils/cameraPermission";
 import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
+import { scrollBehavior } from "@shared/utils/pageEnter";
 
 const SAVED_EVALUATIONS_ID = "evaluaciones-registradas";
 
@@ -281,7 +282,7 @@ const ExtinguisherInspectionFormPage = () => {
     if (!uid) return;
     scrollTargetRef.current = null;
     const element = document.getElementById(evaluationElementId(uid));
-    element?.scrollIntoView({ behavior: "smooth", block: "center" });
+    element?.scrollIntoView({ behavior: scrollBehavior(), block: "center" });
     if (element && emphasisTargetRef.current === uid) {
       emphasisTargetRef.current = null;
       emphasize(element, alpha(theme.palette.success.main, 0.28));

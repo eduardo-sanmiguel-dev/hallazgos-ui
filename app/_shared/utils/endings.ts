@@ -48,6 +48,12 @@ export const endings = {
       ? alreadySaved(`Hallazgo #${id}`)
       : { title: `Hallazgo #${id} cerrado`, detail: "Quedó registrado con su solución." },
 
+  /** Cancelar no borra (antes decía "eliminado"): sigue en la lista. */
+  evidenceCancelled: (id: number): Ending => ({
+    title: `Hallazgo #${id} cancelado`,
+    detail: "Sigue en la lista con estatus Cancelado.",
+  }),
+
   /** Lo que le queda a quien cerró uno de los suyos (el mejor momento si es 0). */
   openAfterClose: (open: number) =>
     open === 0
