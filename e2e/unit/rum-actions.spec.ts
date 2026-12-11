@@ -4,7 +4,7 @@ import {
   mutationAction,
   rumModule,
 } from "../../app/_shared/utils/rumActionNames";
-import { shouldSendRumEvent } from "../../app/_shared/utils/rum";
+import { shouldSendRumEvent, trackPressTargets } from "../../app/_shared/utils/rum";
 import { trackSystemResult } from "../../app/_shared/utils/rumActions";
 
 vi.mock("@openobserve/browser-rum", () => ({ openobserveRum: { addAction: vi.fn() } }));
@@ -58,6 +58,154 @@ describe("Nombres de acciones de RUM", () => {
         view: { url: "/epp" },
       }),
     ).toBe(false);
+  });
+});
+
+// Sin DOM en las unitarias: un Element mínimo con lo que usa el filtro
+// (`closest`, `matches`, `style`). El DOM real de Highcharts lo cubre
+// dashboard.spec.ts.
+class FakeElement {
+  style = { cursor: "" };
+  constructor(
+    private readonly options: {
+      control?: FakeElement | null;
+      point?: boolean;
+      cursorAncestor?: FakeElement | null;
+      cursor?: string;
+      name?: string;
+    } = {},
+  ) {
+    this.style.cursor = options.cursor ?? "";
+  }
+  closest(selector: string) {
+    if (selector === '[style*="cursor"]') return this.options.cursorAncestor ?? null;
+    return this.options.control === undefined ? this : this.options.control;
+  }
+  matches(selector: string) {
+    return selector === ".highcharts-point" && !!this.options.point;
+  }
+  contains(other: unknown) {
+    return other === this || (other instanceof FakeElement && other.options.control === this);
+  }
+  getAttribute() {
+    return null;
+  }
+}
+
+describe("Clics de frustración: solo en controles", () => {
+  const click = (target: FakeElement) => ({
+    event: {
+      type: "action",
+      action: { type: "click", target: { name: "Interactive chart" } },
+      view: { url: "https://comportarte.com/dashboard" },
+    },
+    context: { events: [{ target }] },
+  });
+
+  test("descarta el fondo y los ejes de una gráfica", () => {
+    vi.stubGlobal("Element", FakeElement);
+    // `.highcharts-container` ya no es control: closest no encuentra ninguno.
+    const background = new FakeElement({ control: null });
+    const { event, context } = click(background);
+    expect(shouldSendRumEvent(event, context)).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  test("descarta las barras de una gráfica sin clic y conserva las que sí tienen", () => {
+    vi.stubGlobal("Element", FakeElement);
+    const plain = new FakeElement({ point: true });
+    expect(shouldSendRumEvent(click(plain).event, click(plain).context)).toBe(false);
+
+    const otherCursor = new FakeElement({
+      point: true,
+      cursorAncestor: new FakeElement({ cursor: "default" }),
+    });
+    expect(shouldSendRumEvent(click(otherCursor).event, click(otherCursor).context)).toBe(false);
+
+    const clickable = new FakeElement({
+      point: true,
+      cursorAncestor: new FakeElement({ cursor: "pointer" }),
+    });
+    const sent = click(clickable);
+    expect(shouldSendRumEvent(sent.event, sent.context)).toBe(true);
+    expect(sent.event.action.target.name).toBe("Dashboard · Interactive chart");
+    vi.unstubAllGlobals();
+  });
+
+  test("usa el elemento donde empezó el clic, no donde se soltó", () => {
+    vi.stubGlobal("Element", FakeElement);
+    const listeners: Record<string, (event: Event) => void> = {};
+    trackPressTargets({
+      addEventListener: (type: string, listener: unknown) => {
+        listeners[type] = listener as (event: Event) => void;
+      },
+    });
+    // Presiona en el espacio bajo "Filtros" y suelta sobre el botón.
+    const whitespace = new FakeElement({ control: null });
+    const button = new FakeElement();
+    const release = { target: button } as unknown as Event;
+    listeners.pointerdown({ target: whitespace } as unknown as Event);
+    listeners.pointerup(release);
+    // Otro clic antes de que el SDK entregue la acción: no la cambia.
+    listeners.pointerdown({ target: button } as unknown as Event);
+
+    const event = {
+      type: "action",
+      action: { type: "click", target: { name: "Filtros" } },
+      view: { url: "https://comportarte.com/hallazgos" },
+    };
+    expect(shouldSendRumEvent(event, { events: [release] })).toBe(false);
+
+    // Presiona y suelta en el botón: se envía.
+    const press = { target: button } as unknown as Event;
+    listeners.pointerdown(press);
+    const releaseOnButton = { target: button } as unknown as Event;
+    listeners.pointerup(releaseOnButton);
+    expect(
+      shouldSendRumEvent(
+        { ...event, action: { type: "click", target: { name: "Ocultar filtros" } } },
+        { events: [releaseOnButton] },
+      ),
+    ).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  test("presionar un control y soltar en otro es arrastre, no clic", () => {
+    vi.stubGlobal("Element", FakeElement);
+    const listeners: Record<string, (event: Event) => void> = {};
+    trackPressTargets({
+      addEventListener: (type: string, listener: unknown) => {
+        listeners[type] = listener as (event: Event) => void;
+      },
+    });
+    const event = () => ({
+      type: "action",
+      action: { type: "click", target: { name: "Tipo" } },
+      view: { url: "https://comportarte.com/hallazgos/form" },
+    });
+    // Visto en producción: presionó una opción de "Tipo" y soltó en otra.
+    const option = new FakeElement();
+    const otherOption = new FakeElement();
+    listeners.pointerdown({ target: option } as unknown as Event);
+    const release = { target: otherOption } as unknown as Event;
+    listeners.pointerup(release);
+    expect(shouldSendRumEvent(event(), { events: [release] })).toBe(false);
+
+    // Soltar en el ícono dentro del mismo botón sí es clic.
+    const button = new FakeElement();
+    const icon = new FakeElement({ control: button });
+    listeners.pointerdown({ target: button } as unknown as Event);
+    const releaseOnIcon = { target: icon } as unknown as Event;
+    listeners.pointerup(releaseOnIcon);
+    expect(shouldSendRumEvent(event(), { events: [releaseOnIcon] })).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  test("los demás controles se envían como antes", () => {
+    vi.stubGlobal("Element", FakeElement);
+    const button = new FakeElement();
+    expect(shouldSendRumEvent(click(button).event, click(button).context)).toBe(true);
+    vi.unstubAllGlobals();
   });
 });
 

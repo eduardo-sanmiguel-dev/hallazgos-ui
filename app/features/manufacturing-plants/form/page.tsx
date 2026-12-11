@@ -6,6 +6,7 @@ import { useRouter } from "@shared/navigation";
 import { useSearchParams } from "@shared/navigation";
 
 import { Grid } from "@mui/material";
+import { MenuItem } from "@mui/material";
 import { TextField } from "@mui/material";
 import { toast } from "sonner";
 
@@ -20,6 +21,7 @@ import FormActions from "@shared/components/FormActions";
 import EditRecordState from "@shared/components/EditRecordState";
 import formBones from "./manufacturing-plants-form.bones.json";
 import { markJustSaved, savedRecordIds } from "@shared/utils/justSaved";
+import { DEFAULT_PLANT_TIME_ZONE, plantTimeZoneOptions } from "@shared/constants/timeZones";
 
 const LIST_HREF = "/manufacturing-plants";
 
@@ -28,9 +30,16 @@ interface PlantForm {
   link: string;
   lat: string;
   lng: string;
+  timeZone: string;
 }
 
-const EMPTY_FORM: PlantForm = { name: "", link: "", lat: "", lng: "" };
+const EMPTY_FORM: PlantForm = {
+  name: "",
+  link: "",
+  lat: "",
+  lng: "",
+  timeZone: DEFAULT_PLANT_TIME_ZONE,
+};
 
 // Coordenada en grados decimales con punto (19.4326, -99.1332). Teclado de
 // texto (B1): la longitud es negativa en México y Colombia y el teclado
@@ -72,6 +81,7 @@ const ManufacturingPlantsFormPage = () => {
         link: data.link,
         lat: data.lat.toString(),
         lng: data.lng.toString(),
+        timeZone: data.timeZone || DEFAULT_PLANT_TIME_ZONE,
       };
       setForm(loaded);
       leave.markPristine(loaded);
@@ -115,6 +125,7 @@ const ManufacturingPlantsFormPage = () => {
       link: linkClean,
       lat: Number(latClean),
       lng: Number(lngClean),
+      timeZone: form.timeZone,
     };
 
     saveMutation.mutate(payload);
@@ -178,7 +189,10 @@ const ManufacturingPlantsFormPage = () => {
           />
         </Grid>
       </FormSection>
-      <FormSection title="Ubicación" description="Coordenadas de la planta en el mapa.">
+      <FormSection
+        title="Ubicación"
+        description="Coordenadas de la planta en el mapa y su zona horaria: las fechas de sus registros se muestran en esa hora."
+      >
         <Grid size={{ xs: 12, sm: 6 }}>
           <TextField
             {...fieldProps("lat")}
@@ -212,6 +226,29 @@ const ManufacturingPlantsFormPage = () => {
               })
             }
           />
+        </Grid>
+        <Grid size={{ xs: 12, sm: 6 }}>
+          <TextField
+            {...fieldProps("timeZone")}
+            required
+            select
+            label="Zona horaria"
+            variant="outlined"
+            fullWidth
+            value={form.timeZone}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                timeZone: e.target.value,
+              })
+            }
+          >
+            {plantTimeZoneOptions(form.timeZone).map(({ value, label }) => (
+              <MenuItem key={value} value={value}>
+                {label}
+              </MenuItem>
+            ))}
+          </TextField>
         </Grid>
       </FormSection>
       <FormActions

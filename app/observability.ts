@@ -15,6 +15,7 @@ import {
   isLocalHostname,
   isTracedApiUrl,
   shouldSendRumEvent,
+  trackPressTargets,
 } from "@shared/utils/rum";
 import { listenInstallPrompt } from "@shared/utils/installPrompt";
 import { syncRumUser } from "@shared/utils/rumUser";
@@ -60,6 +61,7 @@ if (
 ) {
   // Un fallo del monitoreo nunca debe impedir que la app cargue.
   try {
+    trackPressTargets(window);
     openobserveRum.init({
       ...common,
       applicationId: "comportarte-ui",

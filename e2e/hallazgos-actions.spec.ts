@@ -891,9 +891,11 @@ test.describe("Hallazgos: acciones", () => {
       ],
     });
 
-    await expect(rowOf(page, 9101)).toContainText("FR:");
-    await expect(rowOf(page, 9101)).not.toContainText("FA:");
-    await expect(rowOf(page, 9102)).toContainText("FA:");
+    await expect(rowOf(page, 9101)).toContainText("Registrado");
+    await expect(rowOf(page, 9101)).not.toContainText("Actualizado");
+    await expect(rowOf(page, 9102)).toContainText("Actualizado");
+    // Abierto: sin "Cerrado" ni un "-" de relleno.
+    await expect(rowOf(page, 9101)).not.toContainText("Cerrado");
 
     await (await openActions(page, 9101)).getByRole("menuitem", { name: "Ver detalle" }).click();
     const dialog = page.getByRole("dialog");

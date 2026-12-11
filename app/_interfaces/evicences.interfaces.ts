@@ -86,7 +86,7 @@ export interface EvidenceRow {
   imgEvidence: string;
   imgProcess: string;
   imgSolution: string;
-  manufacturingPlant: { id: number; name: string };
+  manufacturingPlant: { id: number; name: string; timeZone?: string };
   user: OnlyName;
   mainType: OnlyName & { requiresEvidence?: boolean | null };
   secondaryType: OnlyName;

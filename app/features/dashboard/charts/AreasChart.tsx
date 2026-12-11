@@ -45,7 +45,7 @@ const AreasChart = ({ filters }: Props) => {
     () =>
       seriesData
         .filter((item) => item.y > 0)
-        .map((item) => ({ ...item, hint: drillDownHint(!!item.ids?.length) })),
+        .map((item) => ({ ...item, hint: drillDownHint(true) })),
     [seriesData],
   );
 
@@ -128,9 +128,15 @@ const AreasChart = ({ filters }: Props) => {
               cursor: "pointer",
               point: {
                 events: {
+                  // "Sin zona" (sin ids) abre la lista con ese filtro.
                   click: (event: Highcharts.PointClickEventObject) => {
                     const { ids } = event.point.options as { ids?: number[] };
-                    if (ids?.length) router.push(hallazgosHref(filters, { areaIds: ids }));
+                    router.push(
+                      hallazgosHref(
+                        filters,
+                        ids?.length ? { areaIds: ids } : { withoutArea: true },
+                      ),
+                    );
                   },
                 },
               },

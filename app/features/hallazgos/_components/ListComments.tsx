@@ -11,6 +11,8 @@ interface Props {
   comments: EvidenceRowComment[];
   /** El que se está enviando: se muestra al final, atenuado, con "Enviando…". */
   pending?: { comment: string; userName: string };
+  /** Zona horaria de la planta del hallazgo: las horas se muestran en ella. */
+  timeZone?: string;
 }
 
 /** Iniciales para el avatar: "Ana María López" → "AL". */
@@ -23,7 +25,7 @@ const initialsOf = (name: string) => {
 
 // Conversación del hallazgo: de la más antigua a la más reciente, con las
 // iniciales de quien escribió (antes, la misma foto de internet para todos).
-export default function ListComments({ comments, pending }: Props) {
+export default function ListComments({ comments, pending, timeZone }: Props) {
   if (!comments.length && !pending) {
     return (
       <Stack spacing={1} sx={{ alignItems: "center", py: 3, color: "text.secondary" }}>
@@ -75,7 +77,9 @@ export default function ListComments({ comments, pending }: Props) {
                 {comment.user.name}
               </Typography>
               <Typography variant="caption" component="span" sx={{ color: "text.secondary" }}>
-                {"createdAt" in comment ? stringToDateWithTime(comment.createdAt) : "Enviando…"}
+                {"createdAt" in comment
+                  ? stringToDateWithTime(comment.createdAt, timeZone)
+                  : "Enviando…"}
               </Typography>
             </Stack>
             <Typography

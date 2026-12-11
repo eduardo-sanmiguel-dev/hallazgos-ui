@@ -44,3 +44,29 @@ describe("Fecha con el mes en letra", () => {
     expect(stringToDate(new Date(2025, 2, 11, 12))).toBe("11 marzo 2025");
   });
 });
+
+// Cada planta su zona: la hora se muestra en la de la planta, no en la del
+// navegador de quien consulta.
+describe("Fechas en la zona horaria de la planta", () => {
+  const INSTANT = "2026-12-10T15:06:00.000Z";
+
+  test("la misma fecha en Bogotá y en México", () => {
+    expect(stringToDateWithTime(INSTANT, "America/Bogota")).toBe("10/12/2026 10:06 am");
+    expect(stringToDateWithTime(INSTANT, "America/Mexico_City")).toBe("10/12/2026 9:06 am");
+  });
+
+  test("plantas del mismo país con zonas distintas", () => {
+    expect(stringToDateWithTime(INSTANT, "America/Cancun")).toBe("10/12/2026 10:06 am");
+    expect(stringToDateWithTime(INSTANT, "America/Tijuana")).toBe("10/12/2026 7:06 am");
+  });
+
+  test("sin zona o con una desconocida, la del navegador", () => {
+    expect(stringToDateWithTime(INSTANT, null)).toBe(stringToDateWithTime(INSTANT));
+    expect(stringToDateWithTime(INSTANT, "No/Existe")).toBe(stringToDateWithTime(INSTANT));
+  });
+
+  test("la actualización se compara en la misma zona", () => {
+    const updated = new Date(Date.parse(INSTANT) + 90 * 60_000).toISOString();
+    expect(updatedDateLabel(INSTANT, updated, "America/Bogota")).toBe("10/12/2026 11:36 am");
+  });
+});

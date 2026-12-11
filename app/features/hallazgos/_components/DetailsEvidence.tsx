@@ -298,7 +298,13 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
   const riskLevel = getPriorityRiskLevel(evidenceCurrent.priorityDays);
   // Mismo plazo y tonos que la tabla y las tarjetas.
   const deadline = getDeadline(evidenceCurrent);
-  const updatedLabel = updatedDateLabel(evidenceCurrent.createdAt, evidenceCurrent.updatedAt);
+  // Horas en la zona de la planta del hallazgo, desde donde se consulte.
+  const timeZone = evidenceCurrent.manufacturingPlant?.timeZone;
+  const updatedLabel = updatedDateLabel(
+    evidenceCurrent.createdAt,
+    evidenceCurrent.updatedAt,
+    timeZone,
+  );
 
   const responsibles =
     evidenceCurrent.responsibles.length > 0
@@ -395,7 +401,7 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
             <Stage
               title="Reportado"
               state="done"
-              meta={`${stringToDateWithTime(evidenceCurrent.createdAt)} · ${evidenceCurrent.user.name}`}
+              meta={`${stringToDateWithTime(evidenceCurrent.createdAt, timeZone)} · ${evidenceCurrent.user.name}`}
             >
               {thumb("evidence") ?? (
                 <Typography variant="body2" sx={{ color: "text.secondary" }}>
@@ -409,7 +415,10 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
               state={isStarted ? (isClosed || isCancelled ? "done" : "current") : "pending"}
               meta={
                 startProcessDate
-                  ? withWho(stringToDateWithTime(startProcessDate), evidenceCurrent.startedBy)
+                  ? withWho(
+                      stringToDateWithTime(startProcessDate, timeZone),
+                      evidenceCurrent.startedBy,
+                    )
                   : isStarted
                     ? undefined
                     : isClosed || isCancelled
@@ -428,7 +437,10 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
                 state={isClosed ? "done" : "pending"}
                 meta={
                   isClosed && solutionDate
-                    ? withWho(stringToDateWithTime(solutionDate), evidenceCurrent.closedBy)
+                    ? withWho(
+                        stringToDateWithTime(solutionDate, timeZone),
+                        evidenceCurrent.closedBy,
+                      )
                     : isClosed
                       ? undefined
                       : "Pendiente."
@@ -501,7 +513,7 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
                       color: "text.secondary",
                     }}
                   >
-                    {stringToDateWithTime(evidenceCurrent.reassignedAt)}
+                    {stringToDateWithTime(evidenceCurrent.reassignedAt, timeZone)}
                   </Box>
                 )}
               </DetailField>
@@ -510,7 +522,7 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
               {priorityLabel !== "Sin prioridad" ? priorityLabel : "—"}
             </DetailField>
             <DetailField label="Registro">
-              {stringToDateWithTime(evidenceCurrent.createdAt)}
+              {stringToDateWithTime(evidenceCurrent.createdAt, timeZone)}
             </DetailField>
             {/* Solo si se editó: igual a la de registro no aporta nada. */}
             {updatedLabel && <DetailField label="Última actualización">{updatedLabel}</DetailField>}
@@ -524,6 +536,7 @@ export default function DetailsEvidence({ evidenceCurrent, setRefreshData }: Pro
           <EvidenceComments
             evidenceId={evidenceCurrent.id}
             comments={comments}
+            timeZone={timeZone}
             onCommentsChange={(next) => {
               setComments(next);
               setRefreshData(true);

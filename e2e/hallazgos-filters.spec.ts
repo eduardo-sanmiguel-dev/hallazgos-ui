@@ -26,6 +26,85 @@ const chip = (page: Page, text: string | RegExp) =>
   page.locator(".MuiChip-root").filter({ hasText: text });
 
 test.describe("Hallazgos: filtros", () => {
+  // Antes "Tipo" quedaba deshabilitado sin clasificación: en celular se tocaba
+  // varias veces sin respuesta (rage click en RUM).
+  test("Tipo sin clasificación abre y dice qué elegir antes", async ({ page }) => {
+    await page.goto("/hallazgos");
+    await openFilters(page);
+    const type = page.getByRole("combobox", { name: "Tipo", exact: true });
+    await expect(type).toBeEnabled();
+    await type.click();
+    await expect(page.locator(".MuiAutocomplete-noOptions")).toHaveText(
+      "Seleccione una clasificación",
+    );
+    await expect(page.getByRole("option")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
+    await pickMany(page, "Clasificación");
+    await type.click();
+    await expect(page.getByRole("option").first()).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
+
+  // En RUM se vio a alguien recorrer y arrastrar la lista de "Tipo" sin saber
+  // que podía escribir para filtrar.
+  test("las listas largas invitan a escribir para buscar", async ({ page }) => {
+    await mockGet(page, "/main-types", [
+      {
+        id: 9801,
+        name: "E2E Muchos tipos",
+        isActive: true,
+        secondaryTypes: Array.from({ length: 8 }, (_, index) => ({
+          id: 9810 + index,
+          name: `E2E Tipo ${index + 1}`,
+          isActive: true,
+        })),
+      },
+      { id: 9802, name: "E2E Pocos tipos", isActive: true, secondaryTypes: [] },
+    ]);
+    await page.goto("/hallazgos");
+    await openFilters(page);
+
+    // Dos clasificaciones: caben sin desplazar, sin aviso.
+    const mainType = page.getByRole("combobox", { name: "Clasificación", exact: true });
+    await expect(mainType).not.toHaveAttribute("placeholder");
+    await pickMany(page, "Clasificación");
+
+    const type = page.getByRole("combobox", { name: "Tipo", exact: true });
+    await expect(type).toHaveAttribute("placeholder", "Escribe para buscar");
+    await type.click();
+    await expect(page.getByRole("option", { name: /^E2E Tipo \d$/ })).toHaveCount(8);
+    await page.getByRole("option", { name: "E2E Tipo 1" }).click();
+    await page.keyboard.press("Escape");
+    // Con algo elegido ya no se muestra.
+    await expect(type).not.toHaveAttribute("placeholder");
+  });
+
+  // En RUM se vio a alguien tocar "Mes anterior" 9 veces seguidas antes de
+  // encontrar los años para llegar a 2022.
+  test("el calendario de fechas abre en los meses y el año está a un toque", async ({ page }) => {
+    await page.goto("/hallazgos");
+    await openFilters(page);
+    await page
+      .getByRole("group", { name: "Fecha inicio" })
+      .locator("..")
+      .getByRole("button", { name: /^Elige fecha/ })
+      .click();
+    const calendar = page.getByRole("dialog");
+
+    // Abre en los 12 meses, sin flechas de mes.
+    await expect(calendar.getByRole("radio", { name: /^ene/i })).toBeVisible();
+    await expect(calendar.getByRole("button", { name: "Mes anterior" })).toHaveCount(0);
+
+    const byDate = nextQuery(page, (v) => v.startDate === "15/03/2022");
+    await calendar.locator(".MuiPickersCalendarHeader-labelContainer").click();
+    await calendar.getByRole("radio", { name: "2022" }).click();
+    await calendar.getByRole("radio", { name: /^mar/i }).click();
+    await calendar.getByRole("gridcell", { name: "15" }).click();
+    await expect(calendar).toHaveCount(0);
+    await byDate;
+  });
+
   test("aplica cada filtro y los limpia", async ({ page }) => {
     test.setTimeout(120_000);
     const errors = trackPageErrors(page);
@@ -157,6 +236,52 @@ test.describe("Hallazgos: filtros", () => {
     await expect(
       summary.locator(".MuiChip-root").filter({ hasText: `Planta: ${plant.name}` }),
     ).toBeVisible();
+  });
+  // "Sin zona" del dashboard: lugares sin zona. Excluye las zonas: con
+  // ambas la API no devuelve nada.
+  test("'Sin zona' llega por la URL y elegir una zona lo reemplaza", async ({ page }) => {
+    await page.goto("/hallazgos");
+    const [plant] = await sessionPlants(page);
+    // La opción solo aparece si algún lugar de la planta no tiene zona.
+    const manufacturingPlant = { id: plant.id, name: plant.name };
+    await mockGet(page, "/zones", [
+      {
+        id: 9901,
+        name: "E2E Pasillo",
+        manufacturingPlant,
+        area: { id: 9902, name: "E2E Almacén" },
+      },
+      { id: 9903, name: "E2E Patio", manufacturingPlant, area: null },
+    ]);
+    const withoutArea = nextQuery(
+      page,
+      (v) => v.manufacturingPlantId === String(plant.id) && v.withoutArea === "true",
+    );
+    await page.goto(
+      `/hallazgos?manufacturingPlantId=${plant.id}&withoutArea=true&areaIds=1&states=Abierto`,
+    );
+    const first = await withoutArea;
+    expect(new URL(first.url()).searchParams.has("areaIds")).toBe(false);
+    await openFilters(page);
+    await expect(chip(page, "Zonas: Sin zona")).toBeVisible();
+
+    // Elegir una zona quita "Sin zona" (la opción sigue en la lista).
+    const zones = page.getByRole("combobox", { name: "Zonas", exact: true });
+    await zones.click();
+    await expect(page.getByRole("option", { name: "Sin zona" })).toBeVisible();
+    const byArea = nextQuery(page, (v) => v.areaIds === "9902" && !v.withoutArea);
+    await page.getByRole("option", { name: "E2E Almacén" }).click();
+    await page.keyboard.press("Escape");
+    await byArea;
+    await expect(chip(page, "Zonas: Sin zona")).toHaveCount(0);
+
+    // Y volver a elegir "Sin zona" quita las zonas.
+    await zones.click();
+    const again = nextQuery(page, (v) => v.withoutArea === "true" && !v.areaIds);
+    await page.getByRole("option", { name: "Sin zona" }).click();
+    await page.keyboard.press("Escape");
+    await again;
+    await expect(chip(page, "Zonas: Sin zona")).toBeVisible();
   });
 });
 

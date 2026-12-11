@@ -30,6 +30,12 @@ const ColorDot = ({ color }: { color: string }) => (
 // Hasta 100 opciones dibujadas; con más, escribir afina (autocompleteLimit).
 const filterOptions = limitedFilterOptions<any>();
 
+// Con más opciones de las que caben sin desplazar, se avisa que se puede
+// escribir: en RUM se vio a alguien recorrer y arrastrar la lista de "Tipo"
+// antes de descubrir que filtrar escribiendo era más rápido.
+const SEARCH_HINT_MIN_OPTIONS = 8;
+const SEARCH_HINT = "Escribe para buscar";
+
 const icon = <CheckBoxOutlineBlankIcon fontSize="small" />;
 const checkedIcon = <CheckBoxIcon fontSize="small" />;
 
@@ -66,6 +72,10 @@ export default function SelectDefault({
   loading = false,
 }: Props) {
   const autocompleteId = useId();
+  // `helperText` es lo que falta elegir antes (p. ej. "Seleccione una
+  // clasificación"). Antes deshabilitaba el campo: en celular se tocaba
+  // varias veces sin respuesta (rage click en RUM). Ahora abre y lo explica.
+  const blocked = !!helperText;
   const selectedOption = multiple
     ? data.filter((item) => (Array.isArray(value) ? value.includes(String(item.id)) : false))
     : data.find((item) => String(item.id) === value) || null;
@@ -93,7 +103,7 @@ export default function SelectDefault({
           };
           onChange(syntheticEvent as any, newValue);
         }}
-        options={data}
+        options={blocked ? [] : data}
         filterOptions={filterOptions}
         getOptionDisabled={(option) => isMoreOptions(option)}
         disableCloseOnSelect={multiple}
@@ -148,7 +158,7 @@ export default function SelectDefault({
 
           return (selected as { name?: string } | null)?.name || "";
         }}
-        disabled={!!helperText || disabled}
+        disabled={disabled}
         loading={loading}
         loadingText="Cargando…"
         renderInput={(params) => (
@@ -173,6 +183,14 @@ export default function SelectDefault({
               },
             }}
             label={label}
+            // MUI lo muestra solo con el campo enfocado (la etiqueta arriba).
+            placeholder={
+              !blocked &&
+              data.length >= SEARCH_HINT_MIN_OPTIONS &&
+              (Array.isArray(value) ? value.length === 0 : !value)
+                ? SEARCH_HINT
+                : undefined
+            }
             error={
               !validationEmpty ? false : Array.isArray(value) ? value.length === 0 : value === ""
             }
@@ -180,7 +198,7 @@ export default function SelectDefault({
             name={name}
           />
         )}
-        noOptionsText="No hay opciones"
+        noOptionsText={blocked ? helperText : "No hay opciones"}
         clearText="Limpiar"
         openText="Abrir"
         closeText="Cerrar"

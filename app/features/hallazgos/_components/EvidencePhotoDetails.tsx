@@ -32,7 +32,10 @@ const photoStage = (kind: EvidencePhotoKind, evidence: EvidenceRow) => {
   if (kind === "evidence")
     return {
       title: "Reportado",
-      meta: dateWithWho(stringToDateWithTime(evidence.createdAt), evidence.user),
+      meta: dateWithWho(
+        stringToDateWithTime(evidence.createdAt, evidence.manufacturingPlant?.timeZone),
+        evidence.user,
+      ),
       textLabel: "Lo que se observó",
       text: evidence.description || "Sin descripción.",
     };
@@ -40,13 +43,19 @@ const photoStage = (kind: EvidencePhotoKind, evidence: EvidenceRow) => {
     return {
       title: "En progreso",
       meta: evidence.startProcessDate
-        ? dateWithWho(stringToDateWithTime(evidence.startProcessDate), evidence.startedBy)
+        ? dateWithWho(
+            stringToDateWithTime(evidence.startProcessDate, evidence.manufacturingPlant?.timeZone),
+            evidence.startedBy,
+          )
         : undefined,
     };
   return {
     title: "Cerrado",
     meta: evidence.solutionDate
-      ? dateWithWho(stringToDateWithTime(evidence.solutionDate), evidence.closedBy)
+      ? dateWithWho(
+          stringToDateWithTime(evidence.solutionDate, evidence.manufacturingPlant?.timeZone),
+          evidence.closedBy,
+        )
       : undefined,
     textLabel: "Cómo se resolvió",
     text: evidence.descriptionSolution || undefined,

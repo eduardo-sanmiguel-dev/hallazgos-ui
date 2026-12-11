@@ -12,6 +12,8 @@ import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { esES } from "@mui/x-date-pickers/locales";
 
+import { MONTH_FIRST_DATE_PICKER } from "@shared/constants/datePicker";
+
 import { useUserSessionStore } from "@store";
 import { EvidencesService } from "@services";
 import SelectDefault from "@components/SelectDefault";
@@ -61,12 +63,16 @@ export default function DownloadExcelDialog({ filters, onClose, sort, sortLabel 
   const samePlant = plantId === filters.manufacturingPlantId;
   const dropsPlantFilters =
     !samePlant &&
-    filters.areaIds.length + filters.zoneIds.length + filters.responsibleIds.length > 0;
+    filters.areaIds.length +
+      filters.zoneIds.length +
+      filters.responsibleIds.length +
+      Number(filters.withoutArea) >
+      0;
   const exportFilters: FiltersEvidences = {
     ...filters,
     ...period,
     manufacturingPlantId: plantId,
-    ...(!samePlant && { areaIds: [], zoneIds: [], responsibleIds: [] }),
+    ...(!samePlant && { areaIds: [], withoutArea: false, zoneIds: [], responsibleIds: [] }),
   };
   const otherFilters =
     !!filters.evidenceId ||
@@ -74,7 +80,11 @@ export default function DownloadExcelDialog({ filters, onClose, sort, sortLabel 
     filters.secondaryTypeIds.length > 0 ||
     filters.states.length > 0 ||
     (samePlant &&
-      filters.areaIds.length + filters.zoneIds.length + filters.responsibleIds.length > 0);
+      filters.areaIds.length +
+        filters.zoneIds.length +
+        filters.responsibleIds.length +
+        Number(filters.withoutArea) >
+        0);
 
   // El total sale de la lista paginada con los mismos filtros (1 registro).
   const count = useQuery({
@@ -138,6 +148,7 @@ export default function DownloadExcelDialog({ filters, onClose, sort, sortLabel 
               <DatePicker
                 label="Fecha inicio"
                 format="DD/MM/YYYY"
+                {...MONTH_FIRST_DATE_PICKER}
                 value={toDayjs(period.startDate)}
                 maxDate={toDayjs(period.endDate) || dayjs()}
                 onChange={setDate("startDate")}
@@ -147,6 +158,7 @@ export default function DownloadExcelDialog({ filters, onClose, sort, sortLabel 
               <DatePicker
                 label="Fecha fin"
                 format="DD/MM/YYYY"
+                {...MONTH_FIRST_DATE_PICKER}
                 value={toDayjs(period.endDate)}
                 minDate={toDayjs(period.startDate) || undefined}
                 maxDate={dayjs()}

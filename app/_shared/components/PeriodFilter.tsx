@@ -9,6 +9,8 @@ import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { esES } from "@mui/x-date-pickers/locales";
 
+import { MONTH_FIRST_DATE_PICKER } from "@shared/constants/datePicker";
+
 import {
   PERIOD_PRESETS,
   presetRange,
@@ -89,6 +91,7 @@ export default function PeriodFilter({ value, onChange, inGrid = false }: Props)
             <DatePicker
               label="Desde"
               format={FORMAT}
+              {...MONTH_FIRST_DATE_PICKER}
               value={parse(value.startDate)}
               maxDate={parse(value.endDate) ?? dayjs()}
               onChange={changeDate("startDate")}
@@ -99,6 +102,7 @@ export default function PeriodFilter({ value, onChange, inGrid = false }: Props)
             <DatePicker
               label="Hasta"
               format={FORMAT}
+              {...MONTH_FIRST_DATE_PICKER}
               value={parse(value.endDate)}
               minDate={parse(value.startDate) ?? undefined}
               maxDate={dayjs()}

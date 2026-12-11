@@ -1,5 +1,6 @@
 import { constants } from "@constants";
 import { contextualActionName, rumModule } from "./rumActionNames";
+import { isClickableControl, RUM_CONTROL_SELECTOR } from "./rumControls";
 
 interface RumEventLike {
   type: string;
@@ -84,6 +85,37 @@ export const SESSION_CHECK_PATH = "/users/get-information-current-user";
 export const isTracedApiUrl = (url: string, apiOrigin: string) =>
   url.startsWith(apiOrigin) && !url.split(/[?#]/)[0].endsWith(SESSION_CHECK_PATH);
 
+// El SDK nombra el clic con el elemento del pointerdown, pero a `beforeSend`
+// le pasa el pointerup. Si se presiona en un elemento y se suelta en otro, el
+// navegador manda el clic al contenedor común, no al control: no es un clic.
+// Así llegaron "Hallazgos · Filtros" (presionó bajo el botón y soltó encima)
+// y "Hallazgos · Tipo" (presionó una opción y soltó 124 px arriba, en otra)
+// como clics sin respuesta. Se guarda dónde empezó cada clic.
+const pressTargets = new WeakMap<Event, EventTarget | null>();
+let lastPressTarget: EventTarget | null = null;
+
+const asElement = (target: EventTarget | null | undefined) =>
+  typeof Element !== "undefined" && target instanceof Element ? target : undefined;
+
+/** Se llama una vez, antes de iniciar el RUM. */
+export const trackPressTargets = (target: Pick<EventTarget, "addEventListener">) => {
+  const capture = { capture: true, passive: true };
+  target.addEventListener(
+    "pointerdown",
+    (event) => {
+      lastPressTarget = event.target;
+    },
+    capture,
+  );
+  target.addEventListener(
+    "pointerup",
+    (event) => {
+      pressTargets.set(event, lastPressTarget);
+    },
+    capture,
+  );
+};
+
 /**
  * `beforeSend` del RUM: quita los tokens de las URLs de todo evento, y los
  * trazos de una firma no son interacciones: se descartan para que no marquen
@@ -96,12 +128,18 @@ export const shouldSendRumEvent = (event: RumEventLike, context?: unknown) => {
   if (name === constants.rum.ignoredClickName) return false;
   if (event.action?.type === "custom") return true;
   // Keep meaningful dead/rage clicks on controls, not clicks on page whitespace.
-  const target = (context as { events?: Event[] } | undefined)?.events?.[0]?.target;
-  const element = typeof Element !== "undefined" && target instanceof Element ? target : undefined;
-  const control = element?.closest(
-    'button, a, input, textarea, select, label, summary, [role="button"], [role="link"], [role="tab"], [role="option"], [role="combobox"], [role="checkbox"], [role="switch"], [tabindex]:not([tabindex="-1"]), [data-dd-action-name], [data-rum-action], .highcharts-point, .fc-event, .fc-daygrid-day',
-  );
+  const released = (context as { events?: Event[] } | undefined)?.events?.[0];
+  const target =
+    released && pressTargets.has(released) ? pressTargets.get(released) : released?.target;
+  const element = asElement(target);
+  const closest = element?.closest(RUM_CONTROL_SELECTOR);
+  const control = closest && isClickableControl(closest) ? closest : null;
   if (event.action?.type === "click" && element && !control) return false;
+  // Se soltó fuera del control donde se presionó: arrastre, no clic.
+  const releasedOn = asElement(released?.target);
+  if (event.action?.type === "click" && control && releasedOn && !control.contains(releasedOn)) {
+    return false;
+  }
   // Clickable rows/maps must not override nested buttons: a row's "Eliminar"
   // is a different action from "Ver detalle".
   const actionName = control?.getAttribute("data-rum-action") ?? name;

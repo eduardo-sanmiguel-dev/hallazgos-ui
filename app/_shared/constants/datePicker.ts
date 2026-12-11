@@ -18,3 +18,21 @@ export const YEAR_FIRST_DATE_PICKER = {
   views: readonly DateView[];
   closeOnSelect: boolean;
 };
+
+/**
+ * Rangos de filtros y descargas: se abre en los 12 meses del año (mes → día)
+ * y el año se cambia tocando el encabezado. Una fecha reciente queda a dos
+ * toques y una de años atrás a tres.
+ *
+ * Antes se abría en los días del mes: en RUM se vio a alguien tocar "Mes
+ * anterior" 9 veces seguidas (rage click) antes de descubrir los años para
+ * llegar a 2022.
+ */
+export const MONTH_FIRST_DATE_PICKER = {
+  ...YEAR_FIRST_DATE_PICKER,
+  openTo: "month",
+} as const satisfies {
+  openTo: DateView;
+  views: readonly DateView[];
+  closeOnSelect: boolean;
+};

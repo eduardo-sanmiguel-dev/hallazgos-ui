@@ -8,6 +8,7 @@ interface Payload {
   link: string;
   lat: number;
   lng: number;
+  timeZone: string;
 }
 
 const api = axiosWrapper({

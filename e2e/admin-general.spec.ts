@@ -126,8 +126,33 @@ test.describe("Plantas", () => {
     await expect(lat).toHaveValue("19.4326");
     await saveButton(page).click();
     await expect(toast(page, "Planta creada correctamente")).toBeVisible();
-    expect(writes[0].body).toMatchObject({ lat: 19.4326, lng: -99.1332 });
+    // Sin elegir zona: la de México (la planta nueva toma la predeterminada).
+    expect(writes[0].body).toMatchObject({
+      lat: 19.4326,
+      lng: -99.1332,
+      timeZone: "America/Mexico_City",
+    });
     expect(errors).toEqual([]);
+  });
+
+  // Cada planta su zona: plantas del mismo país pueden estar en zonas distintas.
+  test("la zona horaria se elige por planta y se manda en IANA", async ({ page }) => {
+    const writes = await captureWrites(page);
+    await page.goto("/manufacturing-plants/form");
+    await page.getByLabel("Nombre").fill("E2E Planta Bogotá (no se guarda)");
+    await page.getByLabel("Link").fill("https://maps.example.com/e2e");
+    await page.getByLabel("Latitud").fill("4.711");
+    await page.getByLabel("Longitud").fill("-74.0721");
+
+    const zone = page.getByRole("combobox", { name: "Zona horaria" });
+    await expect(zone).toHaveText(/México · Centro .*\(UTC-0[56]:00\)/);
+    await zone.click();
+    await page.getByRole("option", { name: /^Colombia \(UTC-05:00\)$/ }).click();
+    await expect(zone).toHaveText("Colombia (UTC-05:00)");
+
+    await saveButton(page).click();
+    await expect(toast(page, "Planta creada correctamente")).toBeVisible();
+    expect(writes[0].body).toMatchObject({ timeZone: "America/Bogota" });
   });
 
   test("el link abre el teclado de direcciones web", async ({ page }) => {

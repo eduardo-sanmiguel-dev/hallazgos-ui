@@ -50,6 +50,7 @@ const filtersFromSearch = (
         mainTypeIds: [],
         secondaryTypeIds: [],
         areaIds: [],
+        withoutArea: false,
         zoneIds: [],
         responsibleIds: [],
         states: [],
@@ -62,7 +63,9 @@ const filtersFromSearch = (
 
   const manufacturingPlantId = searchParams.get("manufacturingPlantId") || "";
   const mainTypeIds = parseIds(searchParams.get("mainTypeIds"));
-  const areaIds = parseIds(searchParams.get("areaIds"));
+  const withoutArea = searchParams.get("withoutArea") === "true";
+  // "Sin zona" y zonas se excluyen (la API no devolvería nada).
+  const areaIds = withoutArea ? [] : parseIds(searchParams.get("areaIds"));
   const responsibleIds = parseIds(searchParams.get("responsibleIds"));
   const states = (searchParams.get("states") || "")
     .split(",")
@@ -79,6 +82,7 @@ const filtersFromSearch = (
     !!endDate ||
     mainTypeIds.length > 0 ||
     areaIds.length > 0 ||
+    withoutArea ||
     responsibleIds.length > 0 ||
     states.length > 0;
 
@@ -91,6 +95,7 @@ const filtersFromSearch = (
       manufacturingPlantId,
       mainTypeIds,
       areaIds,
+      withoutArea,
       responsibleIds,
       startDate,
       endDate,
@@ -117,6 +122,7 @@ export default function HallazgosPage() {
     mainTypeIds: [],
     secondaryTypeIds: [],
     areaIds: [],
+    withoutArea: false,
     zoneIds: [],
     responsibleIds: [],
     states: [],

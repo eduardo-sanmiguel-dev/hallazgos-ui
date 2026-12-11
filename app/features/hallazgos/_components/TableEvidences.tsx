@@ -3,13 +3,14 @@ import { Dispatch, SetStateAction, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 
 import VisibilityIcon from "@mui/icons-material/VisibilityRounded";
-import { Stack } from "@mui/material";
+import { Box, Stack } from "@mui/material";
 import { Tooltip } from "@mui/material";
 import IconButton from "@mui/material/IconButton";
 import { useMediaQuery } from "@mui/material";
 import type { Theme } from "@mui/material/styles";
 
-import { durantionToTime, stringToDateWithTime, updatedDateLabel } from "@shared/utils";
+import { durantionToTime } from "@shared/utils";
+import { evidenceDateLines } from "../_constants/evidenceDates";
 import { endings, showEnding } from "@shared/utils/endings";
 import { StyledTableCell, StyledTableRow } from "@shared/components/TableDefault";
 import { STATUS_CLOSED } from "@shared/constants";
@@ -92,7 +93,8 @@ const columns = [
   "Responsables",
   "Estatus",
   "Prioridad y \nTiempo restante / resolución (días)",
-  "FR: fecha de registro\nFA: fecha de actualización\nFC: fecha de cierre",
+  // Antes "FR / FA / FC" con su leyenda aquí: ahora cada fecha dice qué es.
+  "Fechas",
   "Acciones",
 ];
 
@@ -593,36 +595,30 @@ export default function TableEvidences({
                   })()}
                 </Stack>
               </StyledTableCell>
-              <StyledTableCell
-                sx={{
-                  minWidth: 260,
-                  width: 260,
-                  maxWidth: 300,
-                }}
-              >
-                <Stack
-                  spacing={0.25}
+              <StyledTableCell sx={{ minWidth: 230, width: 230 }}>
+                {/* Nombre y fecha en dos columnas alineadas: se lee de un
+                  vistazo sin descifrar siglas. Solo las fechas que aportan. */}
+                <Box
+                  component="dl"
                   sx={{
-                    alignItems: "flex-start",
-                    "& > span": {
-                      whiteSpace: "nowrap",
-                      lineHeight: 1.35,
-                    },
+                    m: 0,
+                    display: "grid",
+                    gridTemplateColumns: "auto 1fr",
+                    columnGap: 1,
+                    rowGap: 0.25,
+                    alignItems: "baseline",
+                    lineHeight: 1.35,
+                    "& dt": { color: "text.secondary", fontSize: "0.75rem" },
+                    "& dd": { m: 0, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
                   }}
                 >
-                  <span>
-                    <b>FR:</b> {stringToDateWithTime(row.createdAt)}
-                  </span>
-                  {/* Sin FA si no se ha editado (igual a FR). */}
-                  {updatedDateLabel(row.createdAt, row.updatedAt) && (
-                    <span>
-                      <b>FA:</b> {updatedDateLabel(row.createdAt, row.updatedAt)}
-                    </span>
-                  )}
-                  <span>
-                    <b>FC:</b> {row.solutionDate ? stringToDateWithTime(row.solutionDate) : "-"}
-                  </span>
-                </Stack>
+                  {evidenceDateLines(row).map((line) => (
+                    <Box key={line.key} sx={{ display: "contents" }}>
+                      <dt>{line.label}</dt>
+                      <dd>{line.value}</dd>
+                    </Box>
+                  ))}
+                </Box>
               </StyledTableCell>
               <StyledTableCell>
                 {/* Cerrado y Cancelado ya no tienen acciones: el ojo deja claro

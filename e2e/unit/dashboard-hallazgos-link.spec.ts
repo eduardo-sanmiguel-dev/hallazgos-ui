@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vite-plus/test";
 
-import { drillDownHint, hallazgosHref } from "../../app/features/dashboard/_lib/hallazgosLink";
+import {
+  drillDownHint,
+  hallazgosHref,
+  sankeyHref,
+} from "../../app/features/dashboard/_lib/hallazgosLink";
 
 const filters = {
   manufacturingPlantId: "1",
@@ -59,5 +63,51 @@ describe("Dashboard: enlace a la lista de hallazgos", () => {
   test("la ayuda del tooltip solo en puntos que abren la lista", () => {
     expect(drillDownHint(true)).toContain("Clic para ver estos hallazgos");
     expect(drillDownHint(false)).toBe("");
+  });
+
+  // "Sin zona" reemplaza las zonas elegidas en el dashboard: con ambas la
+  // lista no tendría resultados.
+  test("'Sin zona' abre la lista con withoutArea y sin las zonas", () => {
+    const link = query(hallazgosHref(filters, { withoutArea: true }));
+    expect(link).toMatchObject({ withoutArea: "true", responsibleIds: "9" });
+    expect(link).not.toHaveProperty("areaIds");
+  });
+});
+
+describe("Dashboard: clic en el diagrama de flujo", () => {
+  const base = { ...filters, areaIds: [], states: [] };
+  const href = (point: Parameters<typeof sankeyHref>[1]) => {
+    const value = sankeyHref(base, point);
+    return value === null ? null : query(value);
+  };
+
+  test("estatus, zona y flujo entre ambos", () => {
+    expect(href({ isNode: true, column: 1, name: "Abierto" })).toMatchObject({
+      states: "Abierto",
+    });
+    expect(href({ isNode: true, column: 0, name: "Almacén", areaIds: [7] })).toMatchObject({
+      areaIds: "7",
+    });
+    expect(href({ areaIds: [7], toName: "Cerrado" })).toMatchObject({
+      areaIds: "7",
+      states: "Cerrado",
+    });
+  });
+
+  // Antes no hacía nada y RUM lo registraba como clic sin respuesta.
+  test("un flujo desde 'Sin zona' abre ese estatus sin zona", () => {
+    const flow = href({ areaIds: [], toName: "Abierto" });
+    expect(flow).toMatchObject({ states: "Abierto", mainTypeIds: "3", withoutArea: "true" });
+    expect(flow).not.toHaveProperty("areaIds");
+  });
+
+  test("el nodo 'Sin zona' abre los hallazgos sin zona", () => {
+    expect(href({ isNode: true, column: 0, name: "Sin zona", areaIds: [] })).toMatchObject({
+      withoutArea: "true",
+    });
+  });
+
+  test("un flujo sin estatus de destino no abre nada", () => {
+    expect(href({ areaIds: [7] })).toBeNull();
   });
 });

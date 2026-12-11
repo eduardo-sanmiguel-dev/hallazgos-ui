@@ -47,6 +47,7 @@ const paramsFilter = (params: FiltersEvidences) => {
     ...(params.areaIds.length > 0 && {
       areaIds: params.areaIds.join(","),
     }),
+    ...(params.withoutArea && { withoutArea: "true" }),
     ...(params.responsibleIds.length > 0 && {
       responsibleIds: params.responsibleIds.join(","),
     }),

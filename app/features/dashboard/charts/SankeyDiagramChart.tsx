@@ -10,7 +10,7 @@ import "highcharts/esm/modules/sankey.src.js";
 import { useDashboardChart } from "../_components/useDashboardSummary";
 import { optionsChartDefault } from "@shared/libs";
 import { useRouter } from "@shared/navigation";
-import { drillDownHint, hallazgosHref } from "../_lib/hallazgosLink";
+import { drillDownHint, sankeyHref } from "../_lib/hallazgosLink";
 
 interface Props {
   filters: {
@@ -46,13 +46,12 @@ const SankeyDiagramChart = ({ filters }: Props) => {
     [sankeyData],
   );
 
-  // Las zonas abren la lista si traen sus ids ("Sin zona" no); los estatus,
-  // siempre.
+  // Todo abre la lista: zonas, estatus y flujos ("Sin zona" con su filtro).
   const sankeyNodes = useMemo(
     () =>
       (sankeyData?.nodes || []).map((node) => ({
         ...node,
-        hint: drillDownHint(node.column === 1 || !!node.areaIds?.length),
+        hint: drillDownHint(true),
       })),
     [sankeyData],
   );
@@ -66,18 +65,14 @@ const SankeyDiagramChart = ({ filters }: Props) => {
   // Clic (o Enter) en una zona, un estatus o el flujo entre ambos: la lista
   // de hallazgos con esos filtros.
   const openPoint = (point: SankeyClick) => {
-    if (point.isNode && point.options.column === 1) {
-      router.push(hallazgosHref(filters, { states: [point.name] }));
-      return;
-    }
-    const areaIds = point.isNode ? point.options.areaIds : point.fromNode?.options.areaIds;
-    if (!areaIds?.length) return;
-    router.push(
-      hallazgosHref(filters, {
-        areaIds,
-        ...(!point.isNode && point.toNode && { states: [point.toNode.name] }),
-      }),
-    );
+    const href = sankeyHref(filters, {
+      isNode: point.isNode,
+      column: point.options.column,
+      name: point.name,
+      areaIds: point.isNode ? point.options.areaIds : point.fromNode?.options.areaIds,
+      toName: point.toNode?.name,
+    });
+    if (href) router.push(href);
   };
 
   return (

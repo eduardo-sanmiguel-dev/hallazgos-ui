@@ -2,6 +2,9 @@ import { readFileSync } from "node:fs";
 
 import type { Page } from "@playwright/test";
 
+import { CHART_CURSOR_SELECTOR, RUM_CONTROL_SELECTOR } from "../app/_shared/utils/rumControls";
+
+import { mockGet } from "./support/api";
 import { expect, test } from "./support/fixtures";
 import {
   countViewTransitions,
@@ -154,6 +157,37 @@ test.describe("Dashboard", () => {
     ).toBeVisible();
   });
 
+  // RUM reportaba "Interactive chart" como clic sin respuesta al tocar el
+  // fondo o los ejes: el contenedor de Highcharts tiene tabindex="0".
+  test("para RUM, el fondo de una gráfica no es control y sus rebanadas sí", async ({ page }) => {
+    await choosePlantAndWait(page);
+    const chart = charts(page).first();
+    await expect(chart.locator(".highcharts-series .highcharts-point").first()).toBeVisible();
+
+    const result = await chart.evaluate(
+      (root, { control, cursor }) => {
+        const background = root.querySelector(".highcharts-background");
+        const axisLabel = root.querySelector(".highcharts-axis-labels text, .highcharts-subtitle");
+        const point = root.querySelector(".highcharts-series .highcharts-point");
+        const styled = point?.closest<SVGElement>(cursor);
+        return {
+          background: !!background?.closest(control),
+          axisLabel: !!axisLabel?.closest(control),
+          point: point?.closest(control) === point,
+          pointCursor: styled?.style.cursor,
+        };
+      },
+      { control: RUM_CONTROL_SELECTOR, cursor: CHART_CURSOR_SELECTOR },
+    );
+    expect(result).toEqual({
+      background: false,
+      axisLabel: false,
+      point: true,
+      // isClickableControl: la serie de la dona tiene clic.
+      pointCursor: "pointer",
+    });
+  });
+
   // Antes el clic en una dona solo separaba la rebanada; ahora abre la lista
   // con ese estatus, zona o clasificación, conservando los demás filtros.
   test("el clic en las donas abre los hallazgos de esa parte", async ({ page }) => {
@@ -178,6 +212,40 @@ test.describe("Dashboard", () => {
       await page.waitForLoadState("networkidle");
     }
     expect(errors).toEqual([]);
+  });
+
+  // Antes un flujo desde "Sin zona" no hacía nada (clic sin respuesta en
+  // RUM): ahora abre la lista de ese estatus con el filtro "Sin zona".
+  test("el flujo desde 'Sin zona' abre los hallazgos sin zona de ese estatus", async ({ page }) => {
+    test.setTimeout(90_000);
+    await mockGet(page, "/dashboard/sankey-by-filters", {
+      total: 3,
+      startDate: "",
+      endDate: "",
+      nodes: [
+        { id: "area:Sin zona", name: "Sin zona", column: 0, areaIds: [] },
+        { id: "status:Cerrado", name: "Cerrado", column: 1 },
+      ],
+      links: [{ from: "area:Sin zona", to: "status:Cerrado", weight: 3 }],
+    });
+    await choosePlantAndWait(page);
+
+    const chart = page.locator("[data-dashboard-export=chart]:has(.highcharts-sankey-series)");
+    await expect(async () => {
+      await page.mouse.wheel(0, 600);
+      await expect(chart).toHaveCount(1, { timeout: 500 });
+    }).toPass({ timeout: 30_000 });
+    await page.waitForTimeout(1_000);
+    const flow = chart.locator(
+      ".highcharts-sankey-series path.highcharts-point:not(.highcharts-node)",
+    );
+    await clickOnShape(page, flow.first());
+
+    await expect(page).toHaveURL(/\/hallazgos\?manufacturingPlantId=\d+&startDate=/);
+    await expect(page).toHaveURL(/[?&]states=Cerrado(&|$)/);
+    await expect(page).toHaveURL(/[?&]withoutArea=true(&|$)/);
+    expect(new URL(page.url()).searchParams.has("areaIds")).toBe(false);
+    await expect(page.getByText("Zonas: Sin zona").first()).toBeVisible();
   });
 
   test("el clic en el flujo y en las barras de responsables abre esos hallazgos", async ({

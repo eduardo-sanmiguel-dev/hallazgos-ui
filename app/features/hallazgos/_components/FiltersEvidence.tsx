@@ -28,6 +28,7 @@ import { UsersService } from "@services";
 import { catalogKeys } from "@shared/libs/catalogKeys";
 import { STATUS_CLOSED, STATUS_IN_PROGRESS, STATUS_OPEN } from "@shared/constants";
 import { evidenceStatusColor, STATUS_CANCELLED } from "@shared/constants/semanticTones";
+import { MONTH_FIRST_DATE_PICKER } from "@shared/constants/datePicker";
 import FilterBar, { ActiveFilter, joinNames } from "@shared/components/FilterBar";
 import type { TableSortControl } from "@hooks/useTableSort";
 
@@ -37,12 +38,33 @@ export interface FiltersEvidences {
   mainTypeIds: string[];
   secondaryTypeIds: string[];
   areaIds: string[];
+  /**
+   * "Sin zona": hallazgos cuyo lugar no tiene zona (lo que el dashboard
+   * cuenta como "Sin zona"). Excluye `areaIds`: elegir uno quita el otro.
+   */
+  withoutArea: boolean;
   zoneIds: string[];
   responsibleIds: string[];
   states: string[];
   startDate: string;
   endDate: string;
 }
+
+/** Opción "Sin zona" del selector de Zonas (no es un id de la API). */
+export const WITHOUT_AREA_OPTION = { id: "sin-zona", name: "Sin zona" };
+
+/**
+ * Zonas elegidas en el selector → filtros. "Sin zona" y las zonas se
+ * excluyen: la última elección manda.
+ */
+export const areaSelection = (selectedIds: string[], wasWithoutArea: boolean) => {
+  const pickedWithoutArea = selectedIds.includes(WITHOUT_AREA_OPTION.id);
+  const areaIds = selectedIds.filter((id) => id !== WITHOUT_AREA_OPTION.id);
+  if (pickedWithoutArea && (!wasWithoutArea || areaIds.length === 0)) {
+    return { withoutArea: true, areaIds: [] };
+  }
+  return { withoutArea: false, areaIds };
+};
 
 interface Props {
   filters: FiltersEvidences;
@@ -96,6 +118,7 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
       mainTypeIds: [],
       secondaryTypeIds: [],
       areaIds: [],
+      withoutArea: false,
       zoneIds: [],
       responsibleIds: [],
       states: [],
@@ -117,8 +140,10 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
 
     const areasMap = new Map<string, { id: number; name: string }>();
 
+    let anyWithoutArea = false;
     filteredZones.forEach((zone) => {
       if (!zone.area) {
+        anyWithoutArea = true;
         return;
       }
 
@@ -132,8 +157,11 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
       }
     });
 
-    return Array.from(areasMap.values());
-  }, [filters.manufacturingPlantId, zones]);
+    // "Sin zona" solo si algún lugar de la planta no tiene zona (o si ya
+    // viene elegida, p. ej. del dashboard, mientras cargan los lugares).
+    const withoutArea = anyWithoutArea || filters.withoutArea ? [WITHOUT_AREA_OPTION] : [];
+    return [...Array.from(areasMap.values()), ...withoutArea];
+  }, [filters.manufacturingPlantId, filters.withoutArea, zones]);
 
   const filteredZones = useMemo(() => {
     const selectedPlantId = Number(filters.manufacturingPlantId);
@@ -146,13 +174,17 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
         return false;
       }
 
+      if (filters.withoutArea) {
+        return !zone.area;
+      }
+
       if (!selectedAreaIds.size) {
         return true;
       }
 
       return zone.area ? selectedAreaIds.has(Number(zone.area.id)) : false;
     });
-  }, [filters.areaIds, filters.manufacturingPlantId, zones]);
+  }, [filters.areaIds, filters.manufacturingPlantId, filters.withoutArea, zones]);
 
   // Responsables de la planta y, si hay zonas elegidas, de esas zonas (lo
   // filtra la API). Mientras llega la lista de otros filtros se sigue
@@ -318,6 +350,7 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
               ...prev,
               manufacturingPlantId: "",
               areaIds: [],
+              withoutArea: false,
               zoneIds: [],
               responsibleIds: [],
             })),
@@ -350,7 +383,9 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
       });
     }
 
-    const areaNames = getNamesByIds(filters.areaIds, areaOptions);
+    const areaNames = filters.withoutArea
+      ? [WITHOUT_AREA_OPTION.name]
+      : getNamesByIds(filters.areaIds, areaOptions);
     if (areaNames.length) {
       chips.push({
         key: "areas",
@@ -360,6 +395,7 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
           setFilters((prev) => ({
             ...prev,
             areaIds: [],
+            withoutArea: false,
             zoneIds: [],
             responsibleIds: [],
           })),
@@ -434,6 +470,7 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
       filters.mainTypeIds.length > 0 ||
       filters.secondaryTypeIds.length > 0 ||
       filters.areaIds.length > 0 ||
+      filters.withoutArea ||
       filters.zoneIds.length > 0 ||
       filters.responsibleIds.length > 0 ||
       filters.states.length > 0 ||
@@ -446,6 +483,7 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
       filters.mainTypeIds.length,
       filters.secondaryTypeIds.length,
       filters.areaIds.length,
+      filters.withoutArea,
       filters.zoneIds.length,
       filters.responsibleIds.length,
       filters.states.length,
@@ -544,6 +582,7 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
               ...filters,
               manufacturingPlantId: e.target.value,
               areaIds: [],
+              withoutArea: false,
               zoneIds: [],
               responsibleIds: [],
             });
@@ -608,11 +647,14 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
           label="Zonas"
           multiple={true}
           isFilter={true}
-          value={filters.areaIds}
+          value={filters.withoutArea ? [WITHOUT_AREA_OPTION.id] : filters.areaIds}
           onChange={(_, newValue) =>
             setFilters({
               ...filters,
-              areaIds: Array.isArray(newValue) ? newValue.map((item) => String(item.id)) : [],
+              ...areaSelection(
+                Array.isArray(newValue) ? newValue.map((item) => String(item.id)) : [],
+                filters.withoutArea,
+              ),
               zoneIds: [],
               responsibleIds: [],
             })
@@ -704,6 +746,7 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
             <DatePicker
               label="Fecha inicio"
               format="DD/MM/YYYY"
+              {...MONTH_FIRST_DATE_PICKER}
               value={parseDate(filters.startDate)}
               maxDate={parseDate(filters.endDate) || dayjs()}
               onChange={(newValue: Dayjs | null) =>
@@ -745,6 +788,7 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
             <DatePicker
               label="Fecha fin"
               format="DD/MM/YYYY"
+              {...MONTH_FIRST_DATE_PICKER}
               value={parseDate(filters.endDate)}
               minDate={parseDate(filters.startDate) || undefined}
               maxDate={dayjs()}

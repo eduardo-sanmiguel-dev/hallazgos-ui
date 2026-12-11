@@ -117,12 +117,26 @@ for (const path of ["/hallazgos", "/emergency-teams"]) {
     await expect(headers.first()).toBeVisible();
     expect(await headers.count()).toBeGreaterThan(3);
 
-    const misses = await headers.evaluateAll((cells) =>
-      cells.flatMap((cell) => {
+    const checked = await headers.evaluateAll((cells) =>
+      cells.map((cell) => {
         const button = cell.querySelector(".MuiTableSortLabel-root");
         const r = cell.getBoundingClientRect();
-        // Solo las que se ven completas (la tabla puede desplazarse a lo ancho).
-        if (r.left < 0 || r.right > innerWidth || r.bottom > innerHeight) return [];
+        // Solo las que se ven completas. La tabla se desplaza a lo ancho
+        // dentro de su contenedor: una celda puede caber en la ventana y
+        // quedar recortada por él (antes solo se miraba la ventana y fallaba
+        // según el ancho de los datos).
+        let view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+        for (let el = cell.parentElement; el; el = el.parentElement) {
+          if (getComputedStyle(el).overflowX === "visible") continue;
+          const c = el.getBoundingClientRect();
+          view = {
+            left: Math.max(view.left, c.left),
+            top: Math.max(view.top, c.top),
+            right: Math.min(view.right, c.right),
+            bottom: Math.min(view.bottom, c.bottom),
+          };
+        }
+        if (r.left < view.left || r.right > view.right || r.bottom > view.bottom) return null;
         const corners = [
           [r.left + 2, r.top + 2],
           [r.right - 2, r.top + 2],
@@ -134,7 +148,10 @@ for (const path of ["/hallazgos", "/emergency-teams"]) {
           .map(([x, y]) => `${cell.textContent} (${Math.round(x)}, ${Math.round(y)})`);
       }),
     );
-    expect(misses).toEqual([]);
+    const visible = checked.filter((misses) => misses !== null);
+    // Que el recorte no deje la prueba sin celdas que revisar.
+    expect(visible.length).toBeGreaterThan(3);
+    expect(visible.flat()).toEqual([]);
   });
 }
 

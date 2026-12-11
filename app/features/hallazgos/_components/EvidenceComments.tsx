@@ -17,11 +17,18 @@ interface Props {
   evidenceId: number;
   comments: EvidenceRowComment[];
   onCommentsChange: (comments: EvidenceRowComment[]) => void;
+  /** Zona horaria de la planta del hallazgo. */
+  timeZone?: string;
 }
 
 // Comentarios del hallazgo a la vista (antes, en una pestaña aparte) y el
 // campo para agregar uno. Ctrl/Cmd + Enter también envía.
-export default function EvidenceComments({ evidenceId, comments, onCommentsChange }: Props) {
+export default function EvidenceComments({
+  evidenceId,
+  comments,
+  onCommentsChange,
+  timeZone,
+}: Props) {
   const [comment, setComment] = useState("");
   const userName = useUserSessionStore((state) => state.name);
   // Doherty: el comentario aparece al instante en la conversación ("Enviando…")
@@ -49,6 +56,7 @@ export default function EvidenceComments({ evidenceId, comments, onCommentsChang
     <Stack spacing={2}>
       <ListComments
         comments={comments}
+        timeZone={timeZone}
         pending={isSending ? { comment: commentMutation.variables ?? "", userName } : undefined}
       />
       <Stack spacing={1}>
