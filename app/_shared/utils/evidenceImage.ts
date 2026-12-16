@@ -25,19 +25,32 @@ export const evidenceFileName = (outputType: string, now = new Date()) =>
 
 export class EvidenceImageError extends Error {}
 
+const IMAGE_EXTENSION = /\.(?:jpe?g|png|webp|heic|heif|gif|bmp|avif)$/i;
+
+// Algunos selectores de Android/iOS entregan File con `type === ""` aunque el
+// nombre tenga extensión de imagen válida.
+export const isLikelyImageFile = (file: Blob): boolean => {
+  if (file.type.startsWith("image/")) return true;
+  if (!file.type && "name" in file && typeof (file as File).name === "string") {
+    return IMAGE_EXTENSION.test((file as File).name);
+  }
+  return false;
+};
+
 export const compressEvidenceImage = async (file: Blob): Promise<File> => {
-  if (!file.type.startsWith("image/")) {
+  if (!isLikelyImageFile(file)) {
     throw new EvidenceImageError("El archivo no es una imagen.");
   }
 
   const outputType = evidenceOutputType(file.type);
+  const inputType = file.type || outputType;
   // Carga diferida: la librería solo se descarga al elegir una foto.
   const { default: imageCompression } = await import("browser-image-compression");
 
   let compressed: Blob;
   try {
     compressed = await imageCompression(
-      new File([file], evidenceFileName(file.type), { type: file.type }),
+      new File([file], evidenceFileName(inputType), { type: inputType }),
       {
         maxSizeMB: EVIDENCE_TARGET_MB,
         maxWidthOrHeight: EVIDENCE_MAX_SIDE_PX,

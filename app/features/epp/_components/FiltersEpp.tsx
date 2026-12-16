@@ -1,3 +1,4 @@
+import { useState } from "react";
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
 import { Grid } from "@mui/material";
 import { Paper } from "@mui/material";
@@ -58,13 +59,16 @@ const FiltersEpp = ({
   count,
   sort,
 }: Props) => {
-  const { data: catalogs } = useEmployeeCatalogs();
-  // Los equipos dependen de la planta. Si falla, el interceptor ya mostró
-  // el aviso; sin equipos que filtrar.
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
+  const needsEmployeeCatalogs = filtersExpanded || !!filters.areaId || !!filters.positionId;
+  const needsEquipmentsCatalog =
+    !!manufacturingPlantId && (filtersExpanded || !!filters.equipmentId);
+  const { data: catalogs } = useEmployeeCatalogs({ enabled: needsEmployeeCatalogs });
+  // Los equipos dependen de la planta y solo se consultan al abrir filtros o si hay uno activo.
   const { data: plantEquipments } = useCatalog<Equipment[]>(
     "equipments",
-    () => EquipmentsService.findAll({ manufacturingPlantId }),
-    { enabled: !!manufacturingPlantId, params: { manufacturingPlantId } },
+    (signal) => EquipmentsService.findAll({ manufacturingPlantId }, signal),
+    { enabled: needsEquipmentsCatalog, params: { manufacturingPlantId } },
   );
   const equipments: Equipment[] = manufacturingPlantId
     ? (plantEquipments ?? EMPTY_CATALOG)
@@ -124,6 +128,7 @@ const FiltersEpp = ({
       sort={sort}
       count={count}
       activeFilters={activeFilters}
+      onExpandedChange={setFiltersExpanded}
       onClearAll={() => setFilters(DEFAULT_FILTERS_EPP)}
     >
       <ClearFiltersButton

@@ -40,15 +40,17 @@ en inglés, **todo texto visible en español**.
 1. **Toda llamada a la API pasa por un servicio de `app/_services/`** sobre
    `axiosWrapper`, que ya muestra los errores según `code`, agrupa fallos,
    ofrece "Reintentar" sin conexión y avisa cuando la sesión terminó. No usar
-   `fetch`/`axios` sueltos ni duplicar esos avisos.
+   `fetch`/`axios` sueltos ni duplicar esos avisos. Las lecturas (`GET`) deben
+   aceptar y propagar `signal?: AbortSignal` desde los hooks de TanStack Query
+   (`usePaginatedList`, `useEvidences`, `useCatalogs`, `useDashboardSummary`).
 2. **Errores: decidir por `code`, nunca por el texto** (`parseApiError`). En
    formularios, `useFieldErrors` marca los campos que devuelve la API.
 3. **Envíos que crean registros o mandan correos llevan `Idempotency-Key`**
    con `useIdempotencyKey`. Los formularios largos (hallazgos, ICS, Gemba
    Walk) guardan borrador local con `useFormDraft`.
-4. **Catálogos con TanStack Query:** llaves en `@shared/libs/catalogKeys`,
-   hooks en `useCatalogs`, y las mutaciones envueltas con
-   `withCatalogInvalidation(fn, "nombre")`. Listados: `usePaginatedList` +
+4. **Catálogos con TanStack Query:** llaves en `@shared/libs/catalogKeys`
+   (incluido `equipments`), hooks en `useCatalogs`, y las mutaciones envueltas
+   con `withCatalogInvalidation(fn, "nombre")`. Listados: `usePaginatedList` +
    `useTableSort`.
 5. **La API responde 400 a campos de más**: mandar exactamente lo que acepta su
    DTO. `orderBy` solo admite columnas de su lista blanca.
@@ -65,6 +67,9 @@ en inglés, **todo texto visible en español**.
    `vite.config.ts`. Ningún secreto en la UI.
 10. **Acciones RUM:** los botones relevantes llevan `data-dd-action-name` con
     un nombre estable en español, sin ids, valores ni nombres de personas.
+    **Nunca importar `@openobserve/browser-rum` de forma estática**: el SDK se
+    carga solo dinámicamente en `app/observability.ts` y se conecta a
+    `@shared/utils/rumActions` vía `registerRumInstance`.
 11. **Fechas:** dayjs desde `@shared/libs/dayjs` y formatos de
     `@shared/utils/dates`. Las descargas que arma la API reciben
     `timeZone: getBrowserTimeZone()`; una descarga nueva con fechas debe
@@ -72,6 +77,14 @@ en inglés, **todo texto visible en español**.
 12. **No crear `loading.tsx` ni `error.tsx` al estilo Next**: el router solo
     registra `page.tsx`. Dentro de una pantalla se usan `Skeletons`,
     `EmptyState` y `ErrorState`.
+13. **Transiciones y presupuesto de bundle:** los diálogos a pantalla completa
+    reutilizan `@shared/components/SlideUpTransition` (nunca importar
+    `Transition` desde `EvidencePreview`). En el shell inicial y login importar
+    servicios concretos (`@services/users.service`, `@services/auth.service`)
+    en lugar del barrel `@services`. `scripts/build.mjs` valida el presupuesto
+    de bundle (`scripts/bundle-budget.mjs`): entry JS sin
+    `@openobserve/browser-rum`, bajo el techo calibrado, y `/epp` desacoplado
+    de `EvidencePreview`.
 
 **Pantalla nueva:** `page.tsx` → `_components/` → servicio (exportado en
 `_services/index.ts`) e interfaz → entrada en `menu.tsx` → prueba e2e.

@@ -5,8 +5,8 @@ const api = axiosWrapper({
   baseURL: "/types-of-events",
 });
 
-const findAll = async () => {
-  const { data } = await api.get<TypeOfEvent[]>("");
+const findAll = async (signal?: AbortSignal) => {
+  const { data } = await api.get<TypeOfEvent[]>("", { signal });
   return data;
 };
 

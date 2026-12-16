@@ -1,6 +1,6 @@
 import { withCatalogInvalidation } from "@shared/libs/catalogKeys";
 import axiosWrapper from "./axiosWrapper";
-import { Processes, Zone } from "@interfaces";
+import { Processes } from "@interfaces";
 import { sortQueryParams, type SortQuery } from "@shared/utils/tableSort";
 
 interface Payload {
@@ -13,16 +13,19 @@ const api = axiosWrapper({
 });
 
 const create = async (payload: Payload) => {
-  const { data } = await api.post<Zone>("", payload);
+  const { data } = await api.post<Processes>("", payload);
   return data;
 };
 
-const findAll = async (filters: {
-  name?: string;
-  manufacturingPlantId?: string;
-  manufacturingPlantNames?: string[];
-}) => {
-  const { data } = await api.get<Zone[]>("", {
+const findAll = async (
+  filters: {
+    name?: string;
+    manufacturingPlantId?: string;
+    manufacturingPlantNames?: string[];
+  },
+  signal?: AbortSignal,
+) => {
+  const { data } = await api.get<Processes[]>("", {
     params: {
       ...(filters?.name && {
         name: filters.name,
@@ -37,22 +40,23 @@ const findAll = async (filters: {
     paramsSerializer: {
       indexes: null, // => manufacturingPlantNames=Planta%20Norte&manufacturingPlantNames=Planta%20Sur
     },
+    signal,
   });
   return data;
 };
 
-const findOne = async (id: number) => {
-  const { data } = await api.get<Zone>(`/${id}`);
+const findOne = async (id: number, signal?: AbortSignal) => {
+  const { data } = await api.get<Processes>(`/${id}`, { signal });
   return data;
 };
 
 const update = async (id: number, payload: Payload) => {
-  const { data } = await api.patch<Zone>(`/${id}`, payload);
+  const { data } = await api.patch<Processes>(`/${id}`, payload);
   return data;
 };
 
 const remove = async (id: number) => {
-  const { data } = await api.delete<Zone>(`/${id}`);
+  const { data } = await api.delete<Processes>(`/${id}`);
   return data;
 };
 
@@ -64,6 +68,7 @@ const findAllPaginated = async (
     page: number;
     limit: number;
   } & SortQuery,
+  signal?: AbortSignal,
 ) => {
   const { data } = await api.get<{ data: Processes[]; count: number }>("", {
     params: {
@@ -74,6 +79,7 @@ const findAllPaginated = async (
       ...(filters.name && { name: filters.name }),
       ...(filters.manufacturingPlantId && { manufacturingPlantId: filters.manufacturingPlantId }),
     },
+    signal,
   });
   return data;
 };

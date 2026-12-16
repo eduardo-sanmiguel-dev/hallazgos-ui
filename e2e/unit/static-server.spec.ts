@@ -166,10 +166,16 @@ test("los assets con hash también responden 304 si el navegador revalida", asyn
   });
   expect(revalidated.status).toBe(304);
 });
-test("nunca entrega source maps aunque existan en dist", async () => {
-  for (const path of ["/assets/main-test.js.map", "/assets/MAIN-TEST.JS.MAP"]) {
+test("nunca entrega source maps ni security-headers.json aunque existan en dist", async () => {
+  for (const path of [
+    "/assets/main-test.js.map",
+    "/assets/MAIN-TEST.JS.MAP",
+    `/${SECURITY_HEADERS_FILE}`,
+    `/${SECURITY_HEADERS_FILE.toUpperCase()}`,
+    `/assets%2F..%2F${SECURITY_HEADERS_FILE}`,
+  ]) {
     const response = await fetch(origin + path);
-    expect(response.status).toBe(404);
+    expect(response.status, path).toBe(404);
     expect(await response.text()).toBe("");
   }
 });

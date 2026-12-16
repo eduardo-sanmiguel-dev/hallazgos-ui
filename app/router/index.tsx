@@ -1,7 +1,6 @@
 import type { ComponentType } from "react";
 import { useEffect } from "react";
 import { createBrowserRouter, Outlet, ScrollRestoration, useLocation } from "react-router-dom";
-import MainLayout from "../features/layout";
 import CookieNotice from "@shared/components/CookieNotice";
 import SlowNavigationNotice from "@shared/components/SlowNavigationNotice";
 import NavigationProgress from "@shared/components/NavigationProgress";
@@ -75,11 +74,20 @@ export const router = createBrowserRouter([
         lazy: lazyPage(() => import("../unsubscribe/page")),
       },
       {
-        element: (
-          <MainLayout>
-            <Outlet />
-          </MainLayout>
-        ),
+        // El layout autenticado (menú, barra móvil, usuario) se carga solo en
+        // rutas privadas: `/` (login) no lo descarga en el entry bundle.
+        lazy: async () => {
+          const { default: MainLayout } = await importWithRetry(() => import("../features/layout"));
+          return {
+            Component: function AuthenticatedLayout() {
+              return (
+                <MainLayout>
+                  <Outlet />
+                </MainLayout>
+              );
+            },
+          };
+        },
         children: featureRoutes,
       },
       { path: "*", lazy: lazyPage(() => import("../not-found")) },

@@ -4,7 +4,12 @@
 // solo diálogo.
 export const SESSION_ENDED_EVENT = "hallazgos:session-ended";
 
+let sessionEnded = false;
+
+export const isSessionEnded = () => sessionEnded;
+
 export const notifySessionEnded = () => {
+  sessionEnded = true;
   if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
 };

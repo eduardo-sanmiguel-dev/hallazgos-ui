@@ -106,9 +106,16 @@ export function connectDeploymentUpdates(
     connection.onerror = () => connection.close();
   }
 
-  // Una conexión nueva recibe ambas versiones, incluso tras perder un deploy.
+  // Al volver a la pestaña o recuperar red, reconecta solo si el socket no está
+  // abierto ni conectándose (evita cerrar y reabrir en cada cambio de pestaña).
   function resume() {
     if (stopped || updating || document.visibilityState === "hidden") return;
+    if (
+      socket &&
+      (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
     if (retry) clearTimeout(retry);
     retry = undefined;
     if (socket) {

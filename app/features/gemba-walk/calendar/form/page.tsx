@@ -28,7 +28,8 @@ import type {
   EventInput,
 } from "@fullcalendar/core";
 
-import { useGembaWalkZones } from "@hooks";
+import { useGembaWalkZones, useIdempotencyKey } from "@hooks";
+import { useBeforeUnload } from "@hooks/useBeforeUnload";
 import { GembaWalkCalendarService } from "@services";
 import { GembaWalkCalendar } from "@interfaces";
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
@@ -145,12 +146,15 @@ const GembaWalkCalendarFormPage = () => {
       "range",
       { manufacturingPlantId, startDate: range?.start, endDate: range?.end },
     ],
-    queryFn: () =>
-      GembaWalkCalendarService.findAll({
-        manufacturingPlantId,
-        startDate: range!.start,
-        endDate: range!.end,
-      }),
+    queryFn: ({ signal }) =>
+      GembaWalkCalendarService.findAll(
+        {
+          manufacturingPlantId,
+          startDate: range!.start,
+          endDate: range!.end,
+        },
+        signal,
+      ),
     enabled: hasRange,
     // Se editan sobre ellos: sin recargar al volver a la pestaña.
     refetchOnWindowFocus: false,
@@ -476,18 +480,24 @@ const GembaWalkCalendarFormPage = () => {
     goBack();
   };
 
+  const submission = useIdempotencyKey(manufacturingPlantId);
+
   // Primero lo nuevo y luego lo modificado; lo que ya se guardó se quita de
   // pendientes aunque lo siguiente falle (no se reenvía).
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (newCount) {
-        await GembaWalkCalendarService.create({
-          events: Object.values(newEvents).map((event) => ({
-            gembaWalkZoneId: Number(event.gembaWalkZoneId),
-            scheduledAt: event.scheduledAt,
-            isAdditional: event.isAdditional,
-          })),
-        });
+        await GembaWalkCalendarService.create(
+          {
+            events: Object.values(newEvents).map((event) => ({
+              gembaWalkZoneId: Number(event.gembaWalkZoneId),
+              scheduledAt: event.scheduledAt,
+              isAdditional: event.isAdditional,
+            })),
+          },
+          { idempotencyKey: submission.key() },
+        );
+        submission.settle();
         setNewEvents({});
       }
 
@@ -504,14 +514,20 @@ const GembaWalkCalendarFormPage = () => {
       }
     },
     onSuccess: () => {
+      submission.settle();
       toast.success("Calendario guardado correctamente");
       goBack();
     },
     // El error ya se notifica en axiosWrapper; lo guardado se refleja al
     // recargar.
-    onError: () => void savedEventsQuery.refetch(),
+    onError: (error) => {
+      submission.settle(error);
+      void savedEventsQuery.refetch();
+    },
   });
   const isLoading = saveMutation.isPending;
+
+  useBeforeUnload(hasChanges || isLoading);
 
   const save = () => {
     if (!hasChanges) return;

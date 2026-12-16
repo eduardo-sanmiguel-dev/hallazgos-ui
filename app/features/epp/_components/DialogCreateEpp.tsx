@@ -1,5 +1,5 @@
 import SelectManufacturingPlantsOwn from "@components/SelectManufacturingPlantsOwn";
-import { ReactNode, useMemo, useRef, useState } from "react";
+import { lazy, ReactNode, Suspense, useMemo, useRef, useState } from "react";
 
 import { useMutation } from "@tanstack/react-query";
 
@@ -24,17 +24,20 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
 import DrawIcon from "@mui/icons-material/DrawOutlined";
 import HealthAndSafetyIcon from "@mui/icons-material/HealthAndSafetyOutlined";
 
-import { Transition } from "@routes/hallazgos/_components/EvidencePreview";
+import SlideUpTransition from "@shared/components/SlideUpTransition";
 import { EmployeeOption, Equipment, PayloadCreateEpp } from "@interfaces";
-import { EmployeesService } from "_services/employees.service";
+import { EmployeesService } from "@services/employees.service";
 import SelectDefault from "@components/SelectDefault";
-import { EppService, EquipmentsService } from "@services";
-import { EMPTY_CATALOG, useCatalog } from "@hooks";
-import DialogSignatureEpp from "./DialogSignatureEpp";
+import { EppService } from "@services/epp.service";
+import { EquipmentsService } from "@services/equipments.service";
+import { EMPTY_CATALOG, useCatalog } from "@hooks/useCatalogs";
+import { useBeforeUnload } from "@hooks/useBeforeUnload";
 import { notify } from "@shared/utils";
 import StatusChip from "@shared/components/StatusChip";
 import DetailSection from "@shared/components/DetailSection";
 import FormActions from "@shared/components/FormActions";
+
+const DialogSignatureEpp = lazy(() => import("./DialogSignatureEpp"));
 
 const formInitial = {
   employee: "",
@@ -65,9 +68,23 @@ export default function DialogCreateEpp({ open, create }: Props) {
     observations: string;
   }>(formInitial);
   const [openSignature, setOpenSignature] = useState<boolean>(false);
+  const [signatureMounted, setSignatureMounted] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const savingRef = useRef(false);
   const [manufacturingPlantId, setManufacturingPlantId] = useState<string>("");
+
+  const hasUnsavedData =
+    !!form.employee ||
+    !!form.equipment ||
+    !!form.observations.trim() ||
+    equipmentsNew.length > 0 ||
+    !!signature;
+  useBeforeUnload(open && (hasUnsavedData || isSaving));
+
+  const openSignatureDialog = () => {
+    setSignatureMounted(true);
+    setOpenSignature(true);
+  };
 
   const [previousPlant, setPreviousPlant] = useState(manufacturingPlantId);
   if (previousPlant !== manufacturingPlantId) {
@@ -229,17 +246,21 @@ export default function DialogCreateEpp({ open, create }: Props) {
   // "Guardar" quedaba arriba, deshabilitado sin decir qué faltaba.
   return (
     <>
-      <DialogSignatureEpp
-        open={openSignature}
-        setOpen={setOpenSignature}
-        setSignature={setSignature}
-      />
+      {signatureMounted && (
+        <Suspense fallback={null}>
+          <DialogSignatureEpp
+            open={openSignature}
+            setOpen={setOpenSignature}
+            setSignature={setSignature}
+          />
+        </Suspense>
+      )}
       <Dialog
         data-rum-scope="Entrega de equipos"
         fullScreen
         open={open}
         onClose={() => handleClose(false)}
-        slots={{ transition: Transition }}
+        slots={{ transition: SlideUpTransition }}
         slotProps={{
           paper: { sx: { backgroundColor: "background.default" } },
           transition: { onExited: resetForm },
@@ -537,7 +558,7 @@ export default function DialogCreateEpp({ open, create }: Props) {
                     <Button
                       variant="outlined"
                       startIcon={<DrawIcon />}
-                      onClick={() => setOpenSignature(true)}
+                      onClick={openSignatureDialog}
                       sx={{ width: { xs: "100%", sm: "auto" } }}
                     >
                       Volver a firmar
@@ -554,7 +575,7 @@ export default function DialogCreateEpp({ open, create }: Props) {
                     variant="contained"
                     size="large"
                     startIcon={<DrawIcon />}
-                    onClick={() => setOpenSignature(true)}
+                    onClick={openSignatureDialog}
                     sx={{ width: { xs: "100%", sm: "auto" } }}
                   >
                     Firmar entrega

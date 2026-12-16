@@ -46,8 +46,8 @@ const ExtinguisherInspectionPage = () => {
     key: "extinguisher-inspection",
     filters,
     sort: sort.sort,
-    fetcher: (filters, params) =>
-      ExtinguisherInspectionsService.findAllPaginated({ ...filters, ...params }),
+    fetcher: (filters, params, signal) =>
+      ExtinguisherInspectionsService.findAllPaginated({ ...filters, ...params }, signal),
   });
 
   return (

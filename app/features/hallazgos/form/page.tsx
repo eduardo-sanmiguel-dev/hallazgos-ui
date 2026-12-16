@@ -465,6 +465,7 @@ export default function HallazgosFormPage() {
             value={description}
             onChange={(e) => setField("description", e.target.value)}
             label="Describe lo que observaste"
+            disabled={isLocked}
             slotProps={{ input: { readOnly: isLocked } }}
             helperText={errorOf("description") ?? "Qué viste, dónde y por qué es un riesgo."}
           />

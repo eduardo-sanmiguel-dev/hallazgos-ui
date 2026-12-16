@@ -42,18 +42,21 @@ const EmployeesPage = () => {
     key: "employees",
     filters,
     sort: sort.sort,
-    fetcher: (filters, { page, limit, ...sorting }) =>
-      EmployeesService.findAllPaginated({
-        page,
-        limit,
-        ...sorting,
-        name: filters.name,
-        manufacturingPlantId: Number(filters.manufacturingPlantId || 0),
-        areaId: filters.areaId,
-        positionId: filters.positionId,
-        genreId: filters.genreId,
-        isActive: filters.isActive,
-      }),
+    fetcher: (filters, { page, limit, ...sorting }, signal) =>
+      EmployeesService.findAllPaginated(
+        {
+          page,
+          limit,
+          ...sorting,
+          name: filters.name,
+          manufacturingPlantId: Number(filters.manufacturingPlantId || 0),
+          areaId: filters.areaId,
+          positionId: filters.positionId,
+          genreId: filters.genreId,
+          isActive: filters.isActive,
+        },
+        signal,
+      ),
   });
 
   return (

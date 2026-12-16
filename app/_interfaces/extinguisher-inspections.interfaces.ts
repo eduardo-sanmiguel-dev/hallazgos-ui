@@ -43,7 +43,8 @@ export interface ExtinguisherInspection {
     id: number;
     name: string;
   };
-  evaluations: ExtinguisherInspectionEvaluation[];
+  // Solo en el detalle (`findOne`); la lista devuelve `evaluationsCount`.
+  evaluations?: ExtinguisherInspectionEvaluation[];
   // Solo en la lista: cuántas evaluaciones activas tiene (la lista ya no
   // trae las evaluaciones).
   evaluationsCount?: number;

@@ -1,12 +1,9 @@
 // Real User Monitoring de OpenObserve: sesiones, errores del navegador, Web
-// Vitals, llamadas a la API y grabación de sesiones. El punto de entrada lo carga
-// antes de montar React. Solo se activa en
-// producción con VITE_OPENOBSERVE_* definidas y fuera de una máquina
-// local (además, nginx de logs.comportarte.com solo acepta RUM de
-// https://comportarte.com).
-import { openobserveLogs } from "@openobserve/browser-logs";
-import { openobserveRum } from "@openobserve/browser-rum";
-
+// Vitals, llamadas a la API y grabación de sesiones. Solo se carga el SDK
+// dinámicamente en producción (ahorra ~180 KB en el bundle inicial de
+// desarrollo, bots o cargas con token) con VITE_OPENOBSERVE_* definidas y
+// fuera de una máquina local (además, nginx de logs.comportarte.com solo
+// acepta RUM de https://comportarte.com).
 import { useUserSessionStore } from "@store";
 import { usePlantSelectionStore } from "@store/plantSelection.store";
 import {
@@ -19,6 +16,7 @@ import {
 } from "@shared/utils/rum";
 import { listenInstallPrompt } from "@shared/utils/installPrompt";
 import { syncRumUser } from "@shared/utils/rumUser";
+import { registerRumInstance } from "@shared/utils/rumActions";
 import { readLastPlant } from "@shared/utils/lastPlant";
 
 // Botón "Instalar app": el navegador avisa una sola vez al cargar, así que
@@ -59,40 +57,45 @@ if (
   !isLocal &&
   !hasToken
 ) {
+  // Carga asíncrona: no bloquea el primer pintado ni engorda el bundle inicial.
   // Un fallo del monitoreo nunca debe impedir que la app cargue.
-  try {
-    trackPressTargets(window);
-    openobserveRum.init({
-      ...common,
-      applicationId: "comportarte-ui",
-      sessionSampleRate: 100,
-      // Graba todas las sesiones, sin enmascarar textos ni campos.
-      sessionReplaySampleRate: 100,
-      defaultPrivacyLevel: "allow",
-      trackUserInteractions: true,
-      trackResources: true,
-      trackLongTasks: true,
-      beforeSend: shouldSendRumEvent,
-      // Enlaza cada llamada a la API con su traza del servidor (salvo la
-      // verificación de sesión: ver isTracedApiUrl).
-      ...(apiOrigin && {
-        allowedTracingUrls: [
-          {
-            match: (url: string) => isTracedApiUrl(url, apiOrigin),
-            propagatorTypes: ["tracecontext"],
-          },
-        ],
-        traceSampleRate: 100,
-      }),
+  void Promise.all([import("@openobserve/browser-rum"), import("@openobserve/browser-logs")])
+    .then(([{ openobserveRum }, { openobserveLogs }]) => {
+      trackPressTargets(window);
+      openobserveRum.init({
+        ...common,
+        applicationId: "comportarte-ui",
+        sessionSampleRate: 100,
+        // 25 % de sesiones con entradas de formularios enmascaradas: evita
+        // saturar móviles con señal débil en planta y protege datos sensibles.
+        sessionReplaySampleRate: 25,
+        defaultPrivacyLevel: "mask-user-input",
+        trackUserInteractions: true,
+        trackResources: true,
+        trackLongTasks: true,
+        beforeSend: shouldSendRumEvent,
+        // Enlaza cada llamada a la API con su traza del servidor (salvo la
+        // verificación de sesión: ver isTracedApiUrl).
+        ...(apiOrigin && {
+          allowedTracingUrls: [
+            {
+              match: (url: string) => isTracedApiUrl(url, apiOrigin),
+              propagatorTypes: ["tracecontext"],
+            },
+          ],
+          traceSampleRate: 100,
+        }),
+      });
+
+      openobserveRum.startSessionReplayRecording();
+      registerRumInstance(openobserveRum);
+
+      openobserveLogs.init({ ...common, forwardErrorsToLogs: true });
+
+      // También actualiza nombre y correo cuando cambia el perfil del mismo ID.
+      syncRumUser(useUserSessionStore, openobserveRum, usePlantSelectionStore, readLastPlant);
+    })
+    .catch((error) => {
+      console.error("No se pudo iniciar el monitoreo de OpenObserve", error);
     });
-
-    openobserveRum.startSessionReplayRecording();
-
-    openobserveLogs.init({ ...common, forwardErrorsToLogs: true });
-
-    // También actualiza nombre y correo cuando cambia el perfil del mismo ID.
-    syncRumUser(useUserSessionStore, openobserveRum, usePlantSelectionStore, readLastPlant);
-  } catch (error) {
-    console.error("No se pudo iniciar el monitoreo de OpenObserve", error);
-  }
 }

@@ -129,23 +129,26 @@ const GembaWalksList = () => {
     key: "gemba-walk",
     filters,
     sort: sort.sort,
-    fetcher: (filters, { page, limit, ...sorting }) =>
+    fetcher: (filters, { page, limit, ...sorting }, signal) =>
       // Días locales del filtro; endDate se envía exclusivo (día siguiente).
-      GembaWalksService.findAllPaginated({
-        page,
-        limit,
-        ...sorting,
-        manufacturingPlantId: filters.manufacturingPlantId,
-        nameZone: filters.nameZone,
-        nameLocation: filters.nameLocation,
-        isAdditional: filters.isAdditional,
-        ...(filters.startDate && {
-          startDate: toISOStringOrNull(dayjs(filters.startDate, "YYYY-MM-DD")),
-        }),
-        ...(filters.endDate && {
-          endDate: toISOStringOrNull(dayjs(filters.endDate, "YYYY-MM-DD").add(1, "day")),
-        }),
-      }),
+      GembaWalksService.findAllPaginated(
+        {
+          page,
+          limit,
+          ...sorting,
+          manufacturingPlantId: filters.manufacturingPlantId,
+          nameZone: filters.nameZone,
+          nameLocation: filters.nameLocation,
+          isAdditional: filters.isAdditional,
+          ...(filters.startDate && {
+            startDate: toISOStringOrNull(dayjs(filters.startDate, "YYYY-MM-DD")),
+          }),
+          ...(filters.endDate && {
+            endDate: toISOStringOrNull(dayjs(filters.endDate, "YYYY-MM-DD").add(1, "day")),
+          }),
+        },
+        signal,
+      ),
   });
 
   return (

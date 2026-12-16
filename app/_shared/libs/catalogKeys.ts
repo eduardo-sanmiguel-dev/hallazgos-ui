@@ -36,6 +36,7 @@ export const catalogKeys = {
   typesOfEvents: () => ["catalogs", "typesOfEvents"] as const,
   users: (filters: object = {}) => ["catalogs", "users", catalogParams(filters)] as const,
   employees: (filters: object = {}) => ["catalogs", "employees", catalogParams(filters)] as const,
+  equipments: (filters: object = {}) => ["catalogs", "equipments", catalogParams(filters)] as const,
 };
 
 export type CatalogName = Exclude<keyof typeof catalogKeys, "all">;

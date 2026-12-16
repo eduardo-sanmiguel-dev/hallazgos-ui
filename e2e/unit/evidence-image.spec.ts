@@ -4,11 +4,20 @@ import {
   evidenceFileName,
   evidenceOutputType,
   formatFileSize,
+  isLikelyImageFile,
 } from "../../app/_shared/utils/evidenceImage";
 
 // El API solo acepta JPG, PNG o WEBP y revisa que el contenido coincida.
 
 describe("Imagen de evidencia", () => {
+  test("acepta imágenes por MIME y por extensión cuando el navegador entrega type vacío", () => {
+    expect(isLikelyImageFile(new Blob([], { type: "image/jpeg" }))).toBe(true);
+    expect(isLikelyImageFile(new File([], "foto.HEIC", { type: "" }))).toBe(true);
+    expect(isLikelyImageFile(new File([], "evidencia.jpg", { type: "" }))).toBe(true);
+    expect(isLikelyImageFile(new File([], "documento.pdf", { type: "" }))).toBe(false);
+    expect(isLikelyImageFile(new Blob([], { type: "application/pdf" }))).toBe(false);
+  });
+
   test("PNG y WEBP se conservan; lo demás sale como JPG", () => {
     expect(evidenceOutputType("image/png")).toBe("image/png");
     expect(evidenceOutputType("image/webp")).toBe("image/webp");

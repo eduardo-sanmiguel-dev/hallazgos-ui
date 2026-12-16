@@ -58,7 +58,8 @@ Variables del entorno de ejecución (no van en `.env`):
 - `pnpm test:e2e`: pruebas completas en Chrome con la API de desarrollo y servidor propio.
   Detener `pnpm dev` para dejar libre el puerto 3000, también antes de un push.
 - `pnpm test:e2e:coverage`: build de pruebas, servidor propio y cobertura de los e2e.
-- `pnpm build`: dependencias, tipos y build de producción en `dist/`.
+- `pnpm build`: dependencias, tipos, build de producción en `dist/` y validación
+  automática de presupuesto de bundle (`scripts/bundle-budget.mjs`).
 - `pnpm start`: servir `dist/` en el puerto 3000.
 
 Los scripts pasan por `scripts/toolchain.mjs`, que ejecuta las herramientas exactas
@@ -106,10 +107,11 @@ Solo en producción, con `VITE_OPENOBSERVE_*` configuradas y fuera de bots y loc
   para verlo en la lista de Sesiones de OpenObserve, que tiene columnas fijas.
 - Las llamadas a la API se enlazan con sus trazas del servidor.
 
-**Source maps:** el build los genera ocultos (`sourcemap: "hidden"`) y **nunca se
-publican**: `scripts/serve.mjs` responde 404 a cualquier `.map`. El deploy los
-sube a OpenObserve para que los errores de RUM muestren el código original, y
-conserva en OpenObserve solo las últimas 10 versiones.
+**Source maps y cabeceras internas:** el build genera source maps ocultos
+(`sourcemap: "hidden"`) y **nunca se publican**: `scripts/serve.mjs` responde
+404 a cualquier `.map`, `.gz`, `.br` directo y a `/security-headers.json`. El
+deploy sube los `.map` a OpenObserve para que los errores de RUM muestren el
+código original, y conserva en OpenObserve solo las últimas 10 versiones.
 
 ## Producción
 

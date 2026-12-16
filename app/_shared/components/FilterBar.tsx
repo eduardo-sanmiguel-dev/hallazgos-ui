@@ -60,6 +60,8 @@ interface FilterBarProps {
   // (en celular no hay encabezados que tocar).
   sort?: TableSortControl;
   sx?: SxProps<Theme>;
+  // Notifica al abrir/cerrar el panel (p. ej. para diferir catálogos de filtros).
+  onExpandedChange?: (expanded: boolean) => void;
   // Campos de filtro, cada uno envuelto en un <Grid size={...}>.
   children: ReactNode;
 }
@@ -117,12 +119,18 @@ export default function FilterBar({
   actions,
   sort,
   sx,
+  onExpandedChange,
   children,
 }: FilterBarProps) {
   const titleId = useId();
   const contentId = useId();
   const [expanded, setExpanded] = useState(false);
   const sortFieldRef = useRef<HTMLInputElement>(null);
+
+  const updateExpanded = (next: boolean) => {
+    setExpanded(next);
+    onExpandedChange?.(next);
+  };
 
   const activeCount = activeFilters.length;
   const hasActive = activeCount > 0;
@@ -152,7 +160,7 @@ export default function FilterBar({
             data-dd-action-name={expanded ? "Ocultar filtros" : "Mostrar filtros"}
             aria-expanded={expanded}
             aria-controls={contentId}
-            onClick={() => setExpanded((prev) => !prev)}
+            onClick={() => updateExpanded(!expanded)}
             sx={{
               width: "100%",
               justifyContent: "flex-start",
@@ -239,7 +247,7 @@ export default function FilterBar({
         <SortReference
           sort={sort}
           onEdit={() => {
-            setExpanded(true);
+            updateExpanded(true);
             // Tras abrir el panel, el foco va al selector de columna.
             setTimeout(() => sortFieldRef.current?.focus(), 250);
           }}
@@ -302,7 +310,8 @@ export default function FilterBar({
         </Fade>
       )}
 
-      <Collapse in={expanded} id={contentId}>
+      {/* mountOnEnter: evita montar DatePickers pesados y controles ocultos mientras el panel está cerrado. */}
+      <Collapse in={expanded} id={contentId} mountOnEnter>
         <Box sx={{ px: { xs: 2, sm: 2.5 }, pb: { xs: 2, sm: 2.5 }, pt: 1 }}>
           <Grid container spacing={2}>
             {children}

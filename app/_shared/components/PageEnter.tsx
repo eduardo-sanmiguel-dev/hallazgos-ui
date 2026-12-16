@@ -1,4 +1,4 @@
-import { ReactNode, useLayoutEffect, useRef } from "react";
+import { createContext, ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 
 import { Box } from "@mui/material";
 
@@ -18,6 +18,22 @@ const CARD_SELECTOR = ".MuiPaper-root, output > [data-boneyard]";
 // también entran animadas.
 const WAIT_FOR_CARDS_MS = 800;
 
+// En la carga inicial de la pestaña no se oculta ni anima el contenido para no
+// penalizar el LCP; las animaciones de entrada aplican al navegar entre rutas.
+const PageEnterAnimationContext = createContext(false);
+
+export const usePageEnterAnimation = () => useContext(PageEnterAnimationContext);
+
+const hasCardMutations = (mutations: MutationRecord[]) => {
+  for (const mutation of mutations) {
+    for (const node of mutation.addedNodes) {
+      if (!(node instanceof HTMLElement)) continue;
+      if (node.matches(CARD_SELECTOR) || node.querySelector(CARD_SELECTOR)) return true;
+    }
+  }
+  return false;
+};
+
 const candidates = (root: HTMLElement): EnterCandidate<HTMLElement>[] =>
   Array.from(root.querySelectorAll<HTMLElement>(CARD_SELECTOR)).map((element) => {
     const parentCard = element.parentElement?.closest(CARD_SELECTOR);
@@ -29,16 +45,25 @@ const candidates = (root: HTMLElement): EnterCandidate<HTMLElement>[] =>
   });
 
 /**
- * Contenido de la pantalla: al entrar por el menú (cambio de ruta), sus
- * tarjetas aparecen escalonadas. El título lo anima `PageHeader`.
+ * Contenido de la pantalla: al navegar por el menú (cambio de ruta), sus
+ * tarjetas aparecen escalonadas. En la primera carga de la pestaña se pinta
+ * sin retraso ni opacidad 0 para proteger el LCP.
  */
 export default function PageEnter({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const rootRef = useRef<HTMLDivElement>(null);
+  const [previousPathname, setPreviousPathname] = useState(pathname);
+  const [animateRoute, setAnimateRoute] = useState(false);
+
+  if (previousPathname !== pathname) {
+    setPreviousPathname(pathname);
+    if (!animateRoute) setAnimateRoute(true);
+  }
 
   // Antes de pintar: la pantalla nueva nunca se ve completa un instante
-  // antes de empezar a entrar.
+  // antes de empezar a entrar. Solo tras un cambio de ruta SPA.
   useLayoutEffect(() => {
+    if (!animateRoute) return;
     const root = rootRef.current;
     if (!root || !canAnimateEnter()) return;
 
@@ -46,6 +71,7 @@ export default function PageEnter({ children }: { children: ReactNode }) {
     const animated = new WeakSet<HTMLElement>();
     const cancels: (() => void)[] = [];
     let count = 0;
+    let rafId: number | null = null;
 
     // Anima las tarjetas que aún no han entrado, en su turno de la fila.
     const animateNew = () => {
@@ -58,20 +84,30 @@ export default function PageEnter({ children }: { children: ReactNode }) {
     animateNew();
 
     // Lo que se monta justo después (la tabla tras los filtros, la pantalla
-    // tras revisar el acceso) también entra; pasado el margen, ya no.
-    const observer = new MutationObserver(animateNew);
+    // tras revisar el acceso) también entra; coalescido en rAF y solo si las
+    // mutaciones agregaron tarjetas (evita forced reflows repetidos).
+    const observer = new MutationObserver((mutations) => {
+      if (rafId !== null || !hasCardMutations(mutations)) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        animateNew();
+      });
+    });
     observer.observe(root, { childList: true, subtree: true });
     const timeout = window.setTimeout(() => observer.disconnect(), WAIT_FOR_CARDS_MS);
     return () => {
       observer.disconnect();
       window.clearTimeout(timeout);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       for (const cancel of cancels) cancel();
     };
-  }, [pathname]);
+  }, [animateRoute, pathname]);
 
   return (
-    <Box ref={rootRef} sx={{ flexGrow: 1 }}>
-      {children}
-    </Box>
+    <PageEnterAnimationContext.Provider value={animateRoute}>
+      <Box ref={rootRef} sx={{ flexGrow: 1 }}>
+        {children}
+      </Box>
+    </PageEnterAnimationContext.Provider>
   );
 }

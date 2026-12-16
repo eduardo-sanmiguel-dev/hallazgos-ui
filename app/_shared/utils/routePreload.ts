@@ -38,8 +38,30 @@ export const preloadOnIntent = (href: string) => {
   return { onPointerEnter: preload, onFocus: preload, onTouchStart: preload };
 };
 
+export interface NetworkConnectionLike {
+  saveData?: boolean;
+  effectiveType?: string;
+}
+
+/**
+ * Omite descargas anticipadas en segundo plano cuando el usuario pidió ahorrar
+ * datos o está en una red móvil muy lenta (2G / slow-2g en planta).
+ */
+export const shouldSkipIdlePreload = (connection?: NetworkConnectionLike | null) =>
+  Boolean(
+    connection?.saveData ||
+    connection?.effectiveType === "2g" ||
+    connection?.effectiveType === "slow-2g",
+  );
+
+const browserConnection = (): NetworkConnectionLike | undefined =>
+  typeof navigator !== "undefined"
+    ? (navigator as Navigator & { connection?: NetworkConnectionLike }).connection
+    : undefined;
+
 /** Descarga varias pantallas cuando el navegador está libre. */
 export function preloadWhenIdle(hrefs: string[]) {
+  if (shouldSkipIdlePreload(browserConnection())) return () => {};
   const run = () => hrefs.forEach(preloadRoute);
   // Safari lo tiene desde hace poco: antes, una espera fija.
   if (typeof window.requestIdleCallback === "function") {

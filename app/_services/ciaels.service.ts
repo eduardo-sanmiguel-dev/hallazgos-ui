@@ -1,4 +1,4 @@
-import axiosWrapper from "./axiosWrapper";
+import axiosWrapper, { idempotencyHeaders } from "./axiosWrapper";
 import { Ciael } from "@interfaces";
 import { sortQueryParams, type SortQuery } from "@shared/utils/tableSort";
 
@@ -46,6 +46,7 @@ const findAllPaginated = async (
     page: number;
     limit: number;
   } & SortQuery,
+  signal?: AbortSignal,
 ) => {
   const { data } = await api.get<{ data: Ciael[]; count: number }>("", {
     params: {
@@ -61,12 +62,15 @@ const findAllPaginated = async (
       ...(filters.startDate && { startDate: filters.startDate }),
       ...(filters.endDate && { endDate: filters.endDate }),
     },
+    signal,
   });
   return data;
 };
 
-const create = async (payload: Payload) => {
-  const { data } = await api.post<Ciael>("", payload);
+const create = async (payload: Payload, options?: { idempotencyKey?: string }) => {
+  const { data } = await api.post<Ciael>("", payload, {
+    headers: idempotencyHeaders(options?.idempotencyKey),
+  });
   return data;
 };
 

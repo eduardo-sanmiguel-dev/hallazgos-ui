@@ -55,24 +55,27 @@ const GembaWalkCalendarPage = () => {
     key: "gemba-walk/calendar",
     filters,
     sort: sort.sort,
-    fetcher: (filters, { page, limit, ...sorting }) =>
+    fetcher: (filters, { page, limit, ...sorting }, signal) =>
       // Los días del filtro son locales; endDate se envía exclusivo (día siguiente).
-      GembaWalkCalendarService.findAllPaginated({
-        page,
-        limit,
-        ...sorting,
-        manufacturingPlantId: filters.manufacturingPlantId,
-        gembaWalkZoneId: filters.gembaWalkZoneId,
-        isAdditional: filters.isAdditional,
-        ...(filters.startDate && {
-          startDate: toISOStringOrNull(dayjs(filters.startDate, "YYYY-MM-DD").startOf("day")),
-        }),
-        ...(filters.endDate && {
-          endDate: toISOStringOrNull(
-            dayjs(filters.endDate, "YYYY-MM-DD").add(1, "day").startOf("day"),
-          ),
-        }),
-      }),
+      GembaWalkCalendarService.findAllPaginated(
+        {
+          page,
+          limit,
+          ...sorting,
+          manufacturingPlantId: filters.manufacturingPlantId,
+          gembaWalkZoneId: filters.gembaWalkZoneId,
+          isAdditional: filters.isAdditional,
+          ...(filters.startDate && {
+            startDate: toISOStringOrNull(dayjs(filters.startDate, "YYYY-MM-DD").startOf("day")),
+          }),
+          ...(filters.endDate && {
+            endDate: toISOStringOrNull(
+              dayjs(filters.endDate, "YYYY-MM-DD").add(1, "day").startOf("day"),
+            ),
+          }),
+        },
+        signal,
+      ),
   });
 
   return (

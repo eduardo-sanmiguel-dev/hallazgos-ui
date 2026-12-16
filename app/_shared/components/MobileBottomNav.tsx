@@ -2,7 +2,11 @@ import { ReactNode, useEffect, useState } from "react";
 
 import Link from "@shared/components/AppLink";
 import { usePathname, useTargetPathname } from "@shared/navigation";
-import { preloadWhenIdle } from "@shared/utils/routePreload";
+import {
+  preloadWhenIdle,
+  shouldSkipIdlePreload,
+  type NetworkConnectionLike,
+} from "@shared/utils/routePreload";
 
 import { Box } from "@mui/material";
 import { ButtonBase } from "@mui/material";
@@ -229,6 +233,8 @@ export default function MobileBottomNav() {
     : "";
   useEffect(() => {
     if (!preloadKey) return;
+    const connection = (navigator as Navigator & { connection?: NetworkConnectionLike }).connection;
+    if (shouldSkipIdlePreload(connection)) return;
     return preloadWhenIdle(preloadKey.split(" "));
   }, [preloadKey]);
 

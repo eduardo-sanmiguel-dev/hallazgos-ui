@@ -13,7 +13,7 @@ import { Typography } from "@mui/material";
 import { useMediaQuery } from "@mui/material";
 import SignatureCanvas from "react-signature-canvas";
 
-import { Transition } from "@routes/hallazgos/_components/EvidencePreview";
+import SlideUpTransition from "@shared/components/SlideUpTransition";
 import { constants } from "@constants";
 import { SIGNATURE_PEN_MAX_WIDTH, exportSignature } from "../_lib/signatureImage";
 
@@ -81,7 +81,7 @@ export default function DialogSignatureEpp({ open, setOpen, setSignature }: Prop
       fullScreen
       open={open}
       onClose={handleClose}
-      slots={{ transition: Transition }}
+      slots={{ transition: SlideUpTransition }}
     >
       <AppBar sx={{ position: "relative" }}>
         <Toolbar variant="dense">

@@ -27,6 +27,7 @@ import { EvidencesService, UsersService } from "@services";
 import { notify } from "@shared/utils";
 import MorphButton from "@shared/components/MorphButton";
 import { EMPTY_CATALOG, useCatalog } from "@hooks";
+import { useBeforeUnload } from "@hooks/useBeforeUnload";
 
 interface SimpleUser {
   id: number;
@@ -140,6 +141,22 @@ export default function ReassignResponsiblesEvidence({
     );
   };
 
+  const initialResponsibles =
+    isOpen && evidenceCurrent
+      ? evidenceCurrent.responsibles.length
+        ? evidenceCurrent.responsibles
+        : evidenceCurrent.supervisors
+      : [];
+  const initialResponsibleIds = toUniqueUsers(initialResponsibles)
+    .map((user) => user.id)
+    .sort((a, b) => a - b);
+  const currentResponsibleIds = selectedResponsibles.map((user) => user.id).sort((a, b) => a - b);
+  const hasChanges =
+    isOpen &&
+    !!evidenceCurrent &&
+    (currentResponsibleIds.length !== initialResponsibleIds.length ||
+      currentResponsibleIds.some((id, index) => id !== initialResponsibleIds[index]));
+
   const reassignMutation = useMutation({
     mutationFn: ({ id, responsibleIds }: { id: number; responsibleIds: number[] }) =>
       EvidencesService.reassignResponsibles(id, responsibleIds),
@@ -149,6 +166,8 @@ export default function ReassignResponsiblesEvidence({
     },
   });
   const isLoading = reassignMutation.isPending;
+
+  useBeforeUnload(isOpen && (hasChanges || isLoading));
 
   const handleSave = () => {
     if (!evidenceCurrent) {

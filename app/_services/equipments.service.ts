@@ -1,29 +1,34 @@
 import axiosWrapper from "./axiosWrapper";
 import { Equipment } from "@interfaces";
+import { withCatalogInvalidation } from "@shared/libs/catalogKeys";
 import { sortQueryParams, type SortQuery } from "@shared/utils/tableSort";
 
 const api = axiosWrapper({
   baseURL: "/equipments",
 });
 
-const findAll = async ({
-  manufacturingPlantId,
-  name = "",
-}: {
-  manufacturingPlantId: string;
-  name?: string;
-}) => {
+const findAll = async (
+  {
+    manufacturingPlantId,
+    name = "",
+  }: {
+    manufacturingPlantId: string;
+    name?: string;
+  },
+  signal?: AbortSignal,
+) => {
   const { data } = await api.get<Equipment[]>("", {
     params: {
       manufacturingPlantId,
       name,
     },
+    signal,
   });
   return data;
 };
 
-const findOne = async (id: number) => {
-  const { data } = await api.get<Equipment>(`/${id}`);
+const findOne = async (id: number, signal?: AbortSignal) => {
+  const { data } = await api.get<Equipment>(`/${id}`, { signal });
   return data;
 };
 
@@ -54,17 +59,20 @@ const remove = async (id: number) => {
 
 // Igual que findAll, pero paginado en la BD (page 1-based).
 // Los filtros vacíos no se envían.
-const findAllPaginated = async ({
-  page,
-  limit,
-  orderBy,
-  order,
-  ...filters
-}: {
-  page: number;
-  limit: number;
-  [key: string]: string | number | undefined;
-} & SortQuery) => {
+const findAllPaginated = async (
+  {
+    page,
+    limit,
+    orderBy,
+    order,
+    ...filters
+  }: {
+    page: number;
+    limit: number;
+    [key: string]: string | number | undefined;
+  } & SortQuery,
+  signal?: AbortSignal,
+) => {
   const { data } = await api.get<{ data: Equipment[]; count: number }>("", {
     params: {
       includeInactive: true,
@@ -75,6 +83,7 @@ const findAllPaginated = async ({
         Object.entries(filters).filter(([, value]) => value !== "" && value !== undefined),
       ),
     },
+    signal,
   });
   return data;
 };
@@ -83,7 +92,7 @@ export const EquipmentsService = {
   findAllPaginated,
   findOne,
   findAll,
-  create,
-  update,
-  remove,
+  create: withCatalogInvalidation(create, "equipments"),
+  update: withCatalogInvalidation(update, "equipments"),
+  remove: withCatalogInvalidation(remove, "equipments"),
 };

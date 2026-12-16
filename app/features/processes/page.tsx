@@ -43,13 +43,16 @@ const ProcessesPage = () => {
     allowAllRows: true,
     filters,
     sort: sort.sort,
-    fetcher: (filters, { page, limit, ...sorting }) =>
-      ProcessesService.findAllPaginated({
-        ...filters,
-        page,
-        limit,
-        ...sorting,
-      }),
+    fetcher: (filters, { page, limit, ...sorting }, signal) =>
+      ProcessesService.findAllPaginated(
+        {
+          ...filters,
+          page,
+          limit,
+          ...sorting,
+        },
+        signal,
+      ),
   });
 
   return (

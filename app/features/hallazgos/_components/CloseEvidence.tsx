@@ -25,7 +25,7 @@ import { useUploadProgress } from "@hooks";
 import type { EvidenceRow } from "@interfaces";
 import { useFormDraft } from "@hooks/useFormDraft";
 import DraftNotice from "@shared/components/DraftNotice";
-import { Grid, Paper, TextField } from "@mui/material";
+import { Grid, Paper, TextField, Typography } from "@mui/material";
 import { useConfirmDialog } from "@shared/components/ConfirmDialog";
 import MorphButton from "@shared/components/MorphButton";
 import { requiresPhotoEvidence } from "@routes/hallazgos/_constants/mainTypes";
@@ -181,6 +181,14 @@ export default function CloseEvidence({ isOpen, handleClose, idRow, evidenceCurr
       : !(image || attachedFile) || isLoading;
   }, [image, attachedFile, isLoading, currentDescriptionSolution, isUnsafeBehavior]);
 
+  const missingRequirementHint = isLoading
+    ? null
+    : isUnsafeBehavior && !currentDescriptionSolution
+      ? "Escribe cómo se resolvió para habilitar Guardar cierre."
+      : !isUnsafeBehavior && !(image || attachedFile)
+        ? "Adjunta o toma una foto de la solución para habilitar Guardar cierre."
+        : null;
+
   return (
     <BootstrapDialog
       data-rum-scope="Cierre de hallazgo"
@@ -283,7 +291,19 @@ export default function CloseEvidence({ isOpen, handleClose, idRow, evidenceCurr
         </Grid>
       </DialogContent>
       {/* Con un envío pendiente, las acciones son las del aviso. */}
-      <DialogActions sx={{ justifyContent: "center", ...(isLocked && { display: "none" }) }}>
+      <DialogActions
+        sx={{
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 1,
+          ...(isLocked && { display: "none" }),
+        }}
+      >
+        {missingRequirementHint && (
+          <Typography variant="body2" color="text.secondary" aria-live="polite">
+            {missingRequirementHint}
+          </Typography>
+        )}
         <MorphButton
           data-dd-action-name="Guardar cierre del hallazgo"
           // Cerrar es irreversible: se confirma antes de enviar. La

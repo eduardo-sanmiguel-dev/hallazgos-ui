@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { GembaWalksService } from "@services";
+import { GembaWalksService } from "@services/gemba-walks.service";
 import { useUserSessionStore } from "@store";
 
 /**
@@ -17,7 +17,7 @@ export function useGembaWalkAccessState(): boolean | null {
 
   const query = useQuery({
     queryKey: ["gemba-walk-access", userId],
-    queryFn: async () => (await GembaWalksService.access()).isObserver,
+    queryFn: async ({ signal }) => (await GembaWalksService.access(signal)).isObserver,
     staleTime: 5 * 60 * 1000,
     enabled: fromSession === undefined,
   });

@@ -1,8 +1,19 @@
-import { openobserveRum } from "@openobserve/browser-rum";
-
 import { rowsPerPageActionContext } from "@shared/utils/pagination";
 import { sortActionContext, type SortState } from "@shared/utils/tableSort";
 import { mutationAction } from "./rumActionNames";
+
+export interface RumActionClient {
+  addAction: (name: string, context?: Record<string, unknown>) => void;
+}
+
+// Registro diferido: `app/observability.ts` registra la instancia real tras su
+// `import("@openobserve/browser-rum")` dinámico, evitando que ~139 KB del SDK
+// entren al entry bundle en desarrollo, bots o antes de inicializar RUM.
+let rumInstance: RumActionClient | null = null;
+
+export const registerRumInstance = (rum: RumActionClient | null) => {
+  rumInstance = rum;
+};
 
 export const trackSystemResult = (
   baseURL: string,
@@ -15,7 +26,7 @@ export const trackSystemResult = (
   try {
     const action = mutationAction(baseURL, url, method);
     if (!action) return;
-    openobserveRum.addAction(
+    rumInstance?.addAction(
       `${action.module} · ${action.operation} · ${result === "success" ? "Confirmado por servidor" : "Intento fallido"}`,
       {
         ui_module: action.module,
@@ -32,12 +43,12 @@ export const trackSystemResult = (
 
 /**
  * Registra en el RUM el tamaño de página elegido (el clic en la opción del
- * selector no queda con nombre). Sin RUM iniciado (desarrollo, bots) el SDK
- * ignora la llamada; un fallo del monitoreo nunca afecta la tabla.
+ * selector no queda con nombre). Sin RUM iniciado (desarrollo, bots) no hace
+ * nada; un fallo del monitoreo nunca afecta la tabla.
  */
 export const trackRowsPerPageChange = (table: string, previous: number, rowsPerPage: number) => {
   try {
-    openobserveRum.addAction(
+    rumInstance?.addAction(
       "filas_por_pagina",
       rowsPerPageActionContext(table, previous, rowsPerPage),
     );
@@ -53,7 +64,7 @@ export const trackRowsPerPageChange = (table: string, previous: number, rowsPerP
  */
 export const trackSortChange = (table: string, previous: SortState, next: SortState) => {
   try {
-    openobserveRum.addAction("orden_tabla", sortActionContext(table, previous, next));
+    rumInstance?.addAction("orden_tabla", sortActionContext(table, previous, next));
   } catch {
     // Sin monitoreo: no hay nada que registrar.
   }

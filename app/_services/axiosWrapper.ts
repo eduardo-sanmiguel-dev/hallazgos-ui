@@ -16,6 +16,10 @@ export const DOWNLOAD_TIMEOUT_MS = 120_000;
 // "Tu envío anterior todavía se está procesando": se reintenta solo.
 const IN_PROGRESS_RETRY_MS = 3_000;
 const IN_PROGRESS_MAX_RETRIES = 5;
+// Microcortes de Wi-Fi en planta en lecturas GET: 1 reintento silencioso antes
+// de mostrar el aviso de error.
+const GET_NETWORK_RETRY_MS = 600;
+const GET_NETWORK_MAX_RETRIES = 1;
 
 export const IDEMPOTENCY_HEADER = "Idempotency-Key";
 
@@ -45,6 +49,7 @@ interface IAxiosWrapperProps {
 
 type RetryableConfig = InternalAxiosRequestConfig & {
   inProgressRetries?: number;
+  getRetries?: number;
   quiet?: boolean;
 };
 
@@ -118,11 +123,16 @@ export const notifyApiError = (
   });
 };
 
+// Tiempo máximo esperando respuesta al aviso de "Reintentar" tras un corte de
+// red: evita que un diálogo quede bloqueado en `isSaving = true` indefinidamente.
+export const RETRY_OFFER_TIMEOUT_MS = 30_000;
+
 /**
  * Sin conexión o tiempo agotado al guardar: el aviso trae "Reintentar", que
  * reenvía la misma petición (mismo FormData con la foto y misma clave de
- * idempotencia). Mientras tanto la promesa de la pantalla sigue pendiente,
- * así que el formulario no se limpia. Si el aviso se cierra, se rechaza.
+ * idempotencia), y "Cancelar" para destrabar el formulario de inmediato.
+ * Si el aviso se cierra o vence el tiempo límite, se rechaza para no dejar
+ * el modal bloqueado en `isSaving = true`.
  */
 const offerRetry = (
   instance: AxiosInstance,
@@ -131,26 +141,52 @@ const offerRetry = (
   parsed: ParsedApiError,
 ) =>
   new Promise((resolve, reject) => {
-    let retried = false;
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let toastId: string | number | undefined;
 
-    toast.error(parsed.title, {
+    const cleanup = () => {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
+    };
+
+    const rejectOnce = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (toastId !== undefined) toast.dismiss(toastId);
+      markNotified(error);
+      reject(error);
+    };
+
+    const retryOnce = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (toastId !== undefined) toast.dismiss(toastId);
+      instance.request(config).then(resolve, reject);
+    };
+
+    toastId = toast.error(parsed.title, {
       description: parsed.message,
-      duration: Infinity,
+      duration: RETRY_OFFER_TIMEOUT_MS,
       closeButton: true,
       action: {
         label: "Reintentar",
-        onClick: () => {
-          retried = true;
-          instance.request(config).then(resolve, reject);
-        },
+        onClick: retryOnce,
       },
-      onDismiss: () => {
-        if (!retried) {
-          markNotified(error);
-          reject(error);
-        }
+      cancel: {
+        label: "Cancelar",
+        onClick: rejectOnce,
       },
+      onDismiss: rejectOnce,
+      onAutoClose: rejectOnce,
     });
+
+    // Respaldo por si el toast no dispara onAutoClose/onDismiss (p. ej. sin DOM).
+    timer = setTimeout(rejectOnce, RETRY_OFFER_TIMEOUT_MS + 1_000);
   });
 
 /** Mutaciones que se pueden repetir sin duplicar: con clave o no-POST. */
@@ -192,12 +228,25 @@ const handleError = async (instance: AxiosInstance, error: AxiosError<ApiErrorBo
     }
   }
 
+  const method = (config?.method ?? "get").toLowerCase();
+  if (
+    method === "get" &&
+    !error.response &&
+    (parsed.kind === "offline" || parsed.kind === "timeout") &&
+    config &&
+    (config.getRetries ?? 0) < GET_NETWORK_MAX_RETRIES
+  ) {
+    config.getRetries = (config.getRetries ?? 0) + 1;
+    await sleep(GET_NETWORK_RETRY_MS);
+    return instance.request(config);
+  }
+
   if ((parsed.kind === "offline" || parsed.kind === "timeout") && canRetry(config)) {
     return offerRetry(instance, config!, error, parsed);
   }
 
   notifyApiError(parsed, {
-    isQuery: (config?.method ?? "get").toLowerCase() === "get",
+    isQuery: method === "get",
   });
   markNotified(error);
   throw error;
@@ -229,18 +278,31 @@ const timeoutFor = (config: InternalAxiosRequestConfig) => {
   return DEFAULT_TIMEOUT_MS;
 };
 
+/**
+ * Cabeceras por defecto de una petición API. Solo fija `Content-Type: application/json`
+ * cuando hay cuerpo y no es `FormData`, evitando preflights `OPTIONS` innecesarios
+ * en peticiones `GET`/`HEAD`/`DELETE` sin cuerpo.
+ */
+export const applyRequestHeaders = <T extends { headers: Record<string, unknown>; data?: unknown }>(
+  config: T,
+): T => {
+  config.headers["Accept"] = "application/json";
+  // Con FormData (fotos) el navegador pone multipart con su boundary; con
+  // JSON forzado, axios convertiría el FormData a JSON. En GET sin cuerpo,
+  // fijar Content-Type dispararía un preflight OPTIONS cross-origin.
+  if (config.data !== undefined && !(config.data instanceof FormData)) {
+    config.headers["Content-Type"] = "application/json";
+  }
+  return config;
+};
+
 export default function axiosWrapper({ baseURL }: IAxiosWrapperProps): AxiosInstance {
   const api = axios.create({
     baseURL: import.meta.env.VITE_API_URL + baseURL,
   });
 
   api.interceptors.request.use((config: InternalAxiosRequestConfig<any>) => {
-    config.headers["Accept"] = "application/json";
-    // Con FormData (fotos) el navegador pone multipart con su boundary; con
-    // JSON forzado, axios convertiría el FormData a JSON.
-    if (!(config.data instanceof FormData)) {
-      config.headers["Content-Type"] = "application/json";
-    }
+    applyRequestHeaders(config);
 
     config.withCredentials = true;
     config.timeout = config.timeout || timeoutFor(config);

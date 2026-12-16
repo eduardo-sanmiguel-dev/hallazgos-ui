@@ -27,10 +27,14 @@ interface Options<TFilters, TItem> {
   key: string;
   filters: TFilters;
   /**
-   * Pide la página a la API. Recibe los filtros ya "debounceados"; si hay
-   * que transformarlos (fechas, números…), hacerlo aquí.
+   * Pide la página a la API. Recibe los filtros ya "debounceados" y una
+   * `AbortSignal` opcional para cancelar consultas obsoletas.
    */
-  fetcher: (filters: TFilters, pagination: PaginationParams) => Promise<PaginatedResponse<TItem>>;
+  fetcher: (
+    filters: TFilters,
+    pagination: PaginationParams,
+    signal?: AbortSignal,
+  ) => Promise<PaginatedResponse<TItem>>;
   initialRowsPerPage?: number;
   /** Ofrece "Todos" en el selector de filas (solo catálogos chicos). */
   allowAllRows?: boolean;
@@ -110,12 +114,16 @@ export function usePaginatedList<TFilters, TItem>({
 
   const query = useQuery({
     queryKey: ["list", key, debouncedFilters, sortKey, page, rowsPerPage],
-    queryFn: () =>
-      fetcher(debouncedFilters, {
-        page: page + 1,
-        limit: rowsPerPage,
-        ...(sort && { orderBy: sort.orderBy, order: sort.order }),
-      }),
+    queryFn: ({ signal }) =>
+      fetcher(
+        debouncedFilters,
+        {
+          page: page + 1,
+          limit: rowsPerPage,
+          ...(sort && { orderBy: sort.orderBy, order: sort.order }),
+        },
+        signal,
+      ),
     placeholderData: keepPreviousData,
     // Las listas siempre se revalidan al volver a la pantalla (pudo crearse
     // o editarse algo); mientras, se muestra lo que había.

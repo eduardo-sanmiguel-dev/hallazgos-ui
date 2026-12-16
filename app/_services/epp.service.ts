@@ -18,7 +18,7 @@ const create = async (payload: PayloadCreateEpp, options: { idempotencyKey?: str
   return data;
 };
 
-const findPaginated = async ({ search, ...query }: QueryEpps) => {
+const findPaginated = async ({ search, ...query }: QueryEpps, signal?: AbortSignal) => {
   const { data } = await api.get<EppsPage>("", {
     params: {
       // Los filtros vacíos no se envían (la API los valida como positivos).
@@ -27,13 +27,19 @@ const findPaginated = async ({ search, ...query }: QueryEpps) => {
       // El historial (con firmas) se pide por colaborador al expandir la fila.
       withHistory: "false",
     },
+    signal,
   });
   return data;
 };
 
-const findEmployeeHistory = async (employeeId: number, manufacturingPlantId: string) => {
+const findEmployeeHistory = async (
+  employeeId: number,
+  manufacturingPlantId: string,
+  signal?: AbortSignal,
+) => {
   const { data } = await api.get<EppHistoryItem[]>(`/employees/${employeeId}/history`, {
     params: { manufacturingPlantId },
+    signal,
   });
   return data;
 };

@@ -6,7 +6,7 @@ import PersonSearchIcon from "@mui/icons-material/PersonSearch";
 import RegisterEppDelivery from "./_components/RegisterEppDelivery";
 import TableEpps, { EPP_DEFAULT_SORT, EPP_SORT_OPTIONS } from "./_components/TableEpps";
 import FiltersEpp, { DEFAULT_FILTERS_EPP, type IFiltersEpp } from "./_components/FiltersEpp";
-import { usePaginatedList, useTableSort } from "@hooks";
+import { usePaginatedList, useRestoredPlantId, useTableSort } from "@hooks";
 import { useUserSessionStore } from "@store";
 import { EppService } from "@services";
 import { EppSortableColumn } from "@interfaces";
@@ -16,7 +16,8 @@ import EmptyState from "@shared/components/EmptyState";
 
 export default function EppPage() {
   const manufacturingPlants = useUserSessionStore((state) => state.manufacturingPlants);
-  const [manufacturingPlantId, setManufacturingPlantId] = useState<string>("");
+  const restoredPlant = useRestoredPlantId();
+  const [manufacturingPlantId, setManufacturingPlantId] = useState<string>(restoredPlant);
   const sort = useTableSort("epp", EPP_SORT_OPTIONS, EPP_DEFAULT_SORT);
   const [filters, setFilters] = useState<IFiltersEpp>(DEFAULT_FILTERS_EPP);
   // La lista no se carga al entrar: en producción ~2 de 3 visitas solo
@@ -41,14 +42,17 @@ export default function EppPage() {
     key: "epp",
     filters: { manufacturingPlantId, ...filters },
     sort: sort.sort,
-    fetcher: (query, { page, limit, orderBy, order }) =>
-      EppService.findPaginated({
-        ...query,
-        page,
-        limit,
-        orderBy: orderBy as EppSortableColumn | undefined,
-        order,
-      }),
+    fetcher: (query, { page, limit, orderBy, order }, signal) =>
+      EppService.findPaginated(
+        {
+          ...query,
+          page,
+          limit,
+          orderBy: orderBy as EppSortableColumn | undefined,
+          order,
+        },
+        signal,
+      ),
     debounceMs: 400,
     // La planta seleccionada debe estar también en los filtros del debounce.
     enabled: (query) =>

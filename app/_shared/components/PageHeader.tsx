@@ -13,6 +13,7 @@ import {
 
 import { TOUCH_MEDIA } from "../../theme";
 import PageBreadcrumbs from "./PageBreadcrumbs";
+import { usePageEnterAnimation } from "./PageEnter";
 
 interface PageHeaderProps {
   title: string;
@@ -126,6 +127,8 @@ export default function PageHeader({
   breadcrumbs = false,
   onNavigate,
 }: PageHeaderProps) {
+  const animateTitle = usePageEnterAnimation();
+
   return (
     <Box
       component="header"
@@ -150,7 +153,7 @@ export default function PageHeader({
             lineHeight: 1.2,
           }}
         >
-          <AnimatedTitle title={title} />
+          {animateTitle ? <AnimatedTitle title={title} /> : title}
         </Typography>
         {description && (
           <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.5 }}>

@@ -142,7 +142,8 @@ export default function HallazgosPage() {
   const {
     refresh: getData,
     evidences,
-    isLoading,
+    isInitialLoading,
+    isFetching,
     filtersPending,
     isError,
     countEvidence,
@@ -151,6 +152,7 @@ export default function HallazgosPage() {
     rowsPerPage,
     setRowsPerPage,
   } = useEvidences(filters, sort.sort);
+  const isUpdating = filtersPending || (isFetching && !isInitialLoading);
 
   const router = useRouter();
   const bottomNavVisible = useBottomNavVisible();
@@ -192,7 +194,7 @@ export default function HallazgosPage() {
 
   return (
     // En celular, jalar hacia abajo desde arriba es lo mismo que "Actualizar".
-    <PullToRefresh onRefresh={getData} refreshing={isLoading}>
+    <PullToRefresh onRefresh={getData} refreshing={isFetching}>
       <PageHeader title="Hallazgos">
         {/* Con la barra inferior a la vista, su «Nuevo» es la única acción
             principal (antes, dos botones verdes que hacían lo mismo). */}
@@ -259,26 +261,26 @@ export default function HallazgosPage() {
               onRetry={getData}
             />
           ) : (
-            // Doherty: al cambiar un filtro la consulta espera 400 ms (una sola
-            // por varias opciones seguidas) y la lista no cambiaba hasta el
-            // esqueleto. Desde el primer momento se ve que se va a actualizar.
+            // Doherty: al cambiar un filtro o recargar se mantiene la tabla
+            // montada (sin desmontar modales abiertos) y se indica que está
+            // actualizando. Solo la primera carga muestra el esqueleto.
             <Box
-              data-list-updating={filtersPending || undefined}
-              aria-busy={filtersPending}
+              data-list-updating={isUpdating || undefined}
+              aria-busy={isUpdating}
               sx={{
                 position: "relative",
-                opacity: filtersPending ? 0.55 : 1,
+                opacity: isUpdating ? 0.55 : 1,
                 transition: "opacity 120ms ease-out",
               }}
             >
-              {filtersPending && (
+              {isUpdating && (
                 // Encima, sin mover la lista.
                 <LinearProgress
                   aria-label="Actualizando la lista"
                   sx={{ position: "absolute", top: -8, left: 0, right: 0, zIndex: 1 }}
                 />
               )}
-              <BoneSkeleton name="hallazgos-list" bones={listBones} loading={isLoading}>
+              <BoneSkeleton name="hallazgos-list" bones={listBones} loading={isInitialLoading}>
                 <TableEvidences
                   rows={evidences}
                   getData={getData}

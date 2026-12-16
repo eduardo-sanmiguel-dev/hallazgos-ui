@@ -123,6 +123,34 @@ export default defineConfig(({ mode }) => {
       // El build de pruebas (--mode development, dist.e2e) sí los enlaza: el
       // coverage de Playwright los necesita para llevar el JS a app/.
       sourcemap: mode === "development" ? true : "hidden",
+      rolldownOptions: {
+        output: {
+          // Separar librerías pesadas sin arrastrar dependencias compartidas
+          // (`includeDependenciesRecursively: false`): evita que Highcharts se
+          // pegue a PeriodFilter y que librerías lazy entren al entry bundle.
+          codeSplitting: {
+            includeDependenciesRecursively: false,
+            groups: [
+              {
+                name: "highcharts",
+                test: /[\\/]node_modules[\\/](?:highcharts[\\/]esm[\\/]highcharts\.src\.js|@highcharts[\\/])/,
+              },
+              {
+                name: "fullcalendar",
+                test: /[\\/]node_modules[\\/]@fullcalendar[\\/]/,
+              },
+              {
+                name: "mui-x-date-pickers",
+                test: /[\\/]node_modules[\\/]@mui[\\/]x-date-pickers[\\/]/,
+              },
+              {
+                name: "pdf-export",
+                test: /[\\/]node_modules[\\/](?:jspdf|html2canvas|svg2pdf\.js)[\\/]/,
+              },
+            ],
+          },
+        },
+      },
     },
     test: {
       include: ["e2e/unit/**/*.spec.ts"],

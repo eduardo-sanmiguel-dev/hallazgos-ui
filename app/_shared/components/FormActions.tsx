@@ -66,6 +66,7 @@ export default function FormActions({
         variant="outlined"
         startIcon={<CloseIcon />}
         onClick={onCancel}
+        disabled={isSaving}
         data-dd-action-name={`${cancelLabel}: ${saveActionName}`}
       >
         {cancelLabel}

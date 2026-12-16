@@ -47,5 +47,12 @@ describe("catalogKeys", () => {
       "catalogs",
       "zones",
     ]);
+    expect(catalogKeys.equipments({ manufacturingPlantId: "1" }).slice(0, 2)).toEqual([
+      "catalogs",
+      "equipments",
+    ]);
+    expect(hashKey(catalogKeys.equipments({ manufacturingPlantId: "" }))).toBe(
+      hashKey(catalogKeys.equipments()),
+    );
   });
 });

@@ -20,7 +20,10 @@ const create = async (payload: Payload) => {
   return data;
 };
 
-const findAll = async (filters: { name?: string; manufacturingPlantId?: string }) => {
+const findAll = async (
+  filters: { name?: string; manufacturingPlantId?: string },
+  signal?: AbortSignal,
+) => {
   const { data } = await api.get<Area[]>("", {
     params: {
       ...(filters?.name && {
@@ -30,12 +33,13 @@ const findAll = async (filters: { name?: string; manufacturingPlantId?: string }
         manufacturingPlantId: filters.manufacturingPlantId,
       }),
     },
+    signal,
   });
   return data;
 };
 
-const findOne = async (id: number) => {
-  const { data } = await api.get<Area>(`/${id}`);
+const findOne = async (id: number, signal?: AbortSignal) => {
+  const { data } = await api.get<Area>(`/${id}`, { signal });
   return data;
 };
 
@@ -57,6 +61,7 @@ const findAllPaginated = async (
     page: number;
     limit: number;
   } & SortQuery,
+  signal?: AbortSignal,
 ) => {
   const { data } = await api.get<{ data: Area[]; count: number }>("", {
     params: {
@@ -67,6 +72,7 @@ const findAllPaginated = async (
       ...(filters.name && { name: filters.name }),
       ...(filters.manufacturingPlantId && { manufacturingPlantId: filters.manufacturingPlantId }),
     },
+    signal,
   });
   return data;
 };

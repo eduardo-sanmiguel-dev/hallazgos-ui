@@ -36,13 +36,16 @@ const UsersPage = () => {
     key: "users",
     filters,
     sort: sort.sort,
-    fetcher: (filters, { page, limit, ...sorting }) =>
-      UsersService.findAllPaginated({
-        ...filters,
-        page,
-        limit,
-        ...sorting,
-      }),
+    fetcher: (filters, { page, limit, ...sorting }, signal) =>
+      UsersService.findAllPaginated(
+        {
+          ...filters,
+          page,
+          limit,
+          ...sorting,
+        },
+        signal,
+      ),
   });
 
   return (

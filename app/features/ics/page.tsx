@@ -36,7 +36,8 @@ const IcsPage = () => {
     key: "ics",
     filters,
     sort: sort.sort,
-    fetcher: (filters, params) => IcsService.findAllPaginated({ ...filters, ...params }),
+    fetcher: (filters, params, signal) =>
+      IcsService.findAllPaginated({ ...filters, ...params }, signal),
   });
 
   return (

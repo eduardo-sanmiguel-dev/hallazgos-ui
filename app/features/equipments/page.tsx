@@ -11,7 +11,7 @@ import { Button } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import { toast } from "sonner";
 
-import { usePaginatedList, useTableSort } from "@hooks";
+import { usePaginatedList, useRestoredPlantId, useTableSort } from "@hooks";
 import BoneSkeleton from "@shared/components/BoneSkeleton";
 import PageHeader from "@shared/components/PageHeader";
 import RefreshButton from "@shared/components/RefreshButton";
@@ -121,11 +121,12 @@ export default function EquipmentsPage() {
   const router = useRouter();
 
   const manufacturingPlants = useUserSessionStore((state) => state.manufacturingPlants);
+  const restoredPlant = useRestoredPlantId();
   const [filters, setFilters] = useState<{
     name: string;
     manufacturingPlantId: string;
   }>({
-    manufacturingPlantId: "",
+    manufacturingPlantId: restoredPlant,
     name: "",
   });
 
@@ -142,14 +143,17 @@ export default function EquipmentsPage() {
     key: "equipments",
     filters,
     sort: sort.sort,
-    fetcher: (filters, { page, limit, ...sorting }) =>
-      EquipmentsService.findAllPaginated({
-        page,
-        limit,
-        ...sorting,
-        manufacturingPlantId: filters.manufacturingPlantId,
-        name: filters.name,
-      }),
+    fetcher: (filters, { page, limit, ...sorting }, signal) =>
+      EquipmentsService.findAllPaginated(
+        {
+          page,
+          limit,
+          ...sorting,
+          manufacturingPlantId: filters.manufacturingPlantId,
+          name: filters.name,
+        },
+        signal,
+      ),
   });
 
   const removeMutation = useMutation({

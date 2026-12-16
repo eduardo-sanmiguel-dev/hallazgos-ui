@@ -2,7 +2,7 @@ import { useEffect } from "react";
 
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { DashboardService } from "@services";
+import { DashboardService } from "@services/dashboard.service";
 
 import type { DashboardFilters } from "./DashboardFiltersBar";
 
@@ -47,15 +47,16 @@ export type DashboardQueryParams = ReturnType<typeof queryParams>;
  */
 export const useDashboardQuery = <T>(
   name: string,
-  fetcher: (params: DashboardQueryParams) => Promise<T>,
+  fetcher: (params: DashboardQueryParams, signal?: AbortSignal) => Promise<T>,
   filters: SummaryFilters,
+  extraEnabled = true,
 ) => {
   const params = queryParams(filters);
-  const enabled = hasCompleteFilters(filters);
+  const enabled = extraEnabled && hasCompleteFilters(filters);
 
   const query = useQuery({
     queryKey: ["dashboard", name, params],
-    queryFn: () => fetcher(params),
+    queryFn: ({ signal }) => fetcher(params, signal),
     enabled,
     placeholderData: keepPreviousData,
   });
@@ -68,8 +69,8 @@ export const useDashboardQuery = <T>(
 // estatus y, con su total, decide el estado de la pantalla (sin hallazgos o
 // error: un solo aviso en lugar de uno por gráfica). Una sola petición: la
 // gráfica y la página comparten la caché.
-export const useDashboardSummary = (filters: SummaryFilters) =>
-  useDashboardQuery("status-by-filters", DashboardService.findStatusByFilters, filters);
+export const useDashboardSummary = (filters: SummaryFilters, enabled = true) =>
+  useDashboardQuery("status-by-filters", DashboardService.findStatusByFilters, filters, enabled);
 
 /**
  * Consulta de cada gráfica (nombre de su llave → servicio). Una sola lista
@@ -89,6 +90,13 @@ export const DASHBOARD_CHART_QUERIES = {
 
 export type DashboardChartName = keyof typeof DASHBOARD_CHART_QUERIES;
 
+// Gráficas visibles arriba del pliegue junto al resumen (StatusChart usa el
+// resumen; AreasChart se precarga en paralelo). Las de abajo del pliegue se
+// cargan bajo demanda al acercarse al viewport (LazyChart) para no saturar la
+// red móvil con 9 consultas simultáneas al abrir el dashboard.
+const ABOVE_THE_FOLD_PREFETCH: readonly DashboardChartName[] = ["areas"];
+const PROJECTION_CHARTS = new Set<DashboardChartName>(["solid-gauge-kpi", "area-range-line"]);
+
 /** Respuesta de la consulta de la gráfica `N`. */
 type ChartData<N extends DashboardChartName> = Awaited<
   ReturnType<(typeof DASHBOARD_CHART_QUERIES)[N]>
@@ -98,19 +106,26 @@ type ChartData<N extends DashboardChartName> = Awaited<
 export const useDashboardChart = <N extends DashboardChartName>(name: N, filters: SummaryFilters) =>
   useDashboardQuery<ChartData<N>>(
     name,
-    DASHBOARD_CHART_QUERIES[name] as (params: DashboardQueryParams) => Promise<ChartData<N>>,
+    DASHBOARD_CHART_QUERIES[name] as (
+      params: DashboardQueryParams,
+      signal?: AbortSignal,
+    ) => Promise<ChartData<N>>,
     filters,
   );
 
 /**
- * Pide los datos de las gráficas a la vez que el resumen. Las gráficas se
- * montan cuando llega el resumen (y solo si hay hallazgos), y hasta entonces
- * no pedían sus datos: un viaje de ida y vuelta más en la primera carga. Si
- * al montarse su consulta sigue en camino, React Query la reutiliza; si el
- * periodo no tiene hallazgos, esas consultas no se usan.
+ * Precarga solo las gráficas visibles arriba del pliegue junto con el resumen
+ * (y omite las de proyección cuando están ocultas por filtros). Las gráficas
+ * bajo el pliegue se cargan cuando `LazyChart` se acerca al viewport o al
+ * exportar el PDF.
  */
-export const usePrefetchDashboardCharts = (filters: SummaryFilters, enabled: boolean) => {
+export const usePrefetchDashboardCharts = (
+  filters: SummaryFilters,
+  enabled: boolean,
+  options?: { skipProjectionCharts?: boolean },
+) => {
   const queryClient = useQueryClient();
+  const skipProjectionCharts = options?.skipProjectionCharts ?? false;
   const active = enabled && hasCompleteFilters(filters);
   // Llave estable: los filtros llegan como objeto nuevo en cada render.
   const paramsKey = JSON.stringify(queryParams(filters));
@@ -118,12 +133,16 @@ export const usePrefetchDashboardCharts = (filters: SummaryFilters, enabled: boo
   useEffect(() => {
     if (!active) return;
     const params = JSON.parse(paramsKey) as DashboardQueryParams;
-    for (const [name, fetcher] of Object.entries(DASHBOARD_CHART_QUERIES)) {
-      const fetchChart = fetcher as (params: DashboardQueryParams) => Promise<unknown>;
+    for (const name of ABOVE_THE_FOLD_PREFETCH) {
+      if (skipProjectionCharts && PROJECTION_CHARTS.has(name)) continue;
+      const fetchChart = DASHBOARD_CHART_QUERIES[name] as (
+        params: DashboardQueryParams,
+        signal?: AbortSignal,
+      ) => Promise<unknown>;
       void queryClient.prefetchQuery({
         queryKey: ["dashboard", name, params],
-        queryFn: () => fetchChart(params),
+        queryFn: ({ signal }) => fetchChart(params, signal),
       });
     }
-  }, [queryClient, active, paramsKey]);
+  }, [queryClient, active, paramsKey, skipProjectionCharts]);
 };

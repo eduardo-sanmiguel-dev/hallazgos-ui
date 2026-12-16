@@ -32,7 +32,8 @@ import SessionEndedDialog from "@shared/components/SessionEndedDialog";
 import { purgeExpiredDrafts } from "@shared/drafts/draftStore";
 import { NO_EVIDENCE_PERMISSIONS, useUserSessionStore } from "@store";
 import { useThemePreference } from "../ThemePreferenceProvider";
-import { UsersService } from "@services";
+import { UsersService } from "@services/users.service";
+import { isSessionEnded, SESSION_ENDED_EVENT } from "@services/sessionEvents";
 
 // Ancho suficiente para que ninguna etiqueta del menú se corte.
 const drawerWidth: number = 300;
@@ -154,13 +155,21 @@ export default function MainLayout({ children }: { children: ReactNode }) {
 
   const userId = useUserSessionStore((state) => state.id);
   const setSession = useUserSessionStore((state) => state.setSession);
+  const [sessionEnded, setSessionEnded] = useState(isSessionEnded);
 
-  // Usuario en sesión: se pide al entrar (sin sesión en el store). Sin caché
-  // (gcTime 0): tras cerrar sesión y entrar con otra cuenta nunca se reusa.
+  useEffect(() => {
+    const onSessionEnded = () => setSessionEnded(true);
+    window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+    return () => window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+  }, []);
+
+  // Usuario en sesión: se pide al entrar (sin sesión en el store). Si ya se
+  // detectó sesión vencida, no se vuelve a consultar (evita un 401 redundante).
+  // Sin caché (gcTime 0): tras cerrar sesión y entrar con otra cuenta nunca se reusa.
   const { data: currentUser } = useQuery({
     queryKey: ["current-user"],
-    queryFn: UsersService.getInformationCurrentUser,
-    enabled: !userId,
+    queryFn: ({ signal }) => UsersService.getInformationCurrentUser(signal),
+    enabled: !userId && !sessionEnded,
     staleTime: 0,
     gcTime: 0,
   });
@@ -248,7 +257,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
     <Box
       sx={{
         display: "flex",
-        height: "100vh",
+        height: "100dvh",
         overflow: "hidden",
         // Scrollbars y controles nativos acordes al modo (se hereda).
         colorScheme: theme.palette.mode,
@@ -341,7 +350,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
               dark: theme.palette.grey[900],
             })[theme.appTheme],
           flexGrow: 1,
-          height: "100vh",
+          height: "100dvh",
           overflow: "auto",
           // Lo último de la página se puede desplazar por encima de los
           // botones del sistema; el fondo del tema queda debajo de ellos.

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactElement } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactElement } from "react";
 
 import {
   keepPreviousData,
@@ -7,7 +7,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import dayjs from "dayjs";
+import dayjs from "@shared/libs/dayjs";
 
 import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
 import AutorenewIcon from "@mui/icons-material/Autorenew";
@@ -32,7 +32,8 @@ import { hallazgosHref } from "./_lib/hallazgosLink";
 import { toast } from "sonner";
 
 import { UserOption } from "@interfaces";
-import { DashboardService, UsersService } from "@services";
+import { DashboardService } from "@services/dashboard.service";
+import { UsersService } from "@services/users.service";
 import { useUserSessionStore } from "@store";
 import { EMPTY_CATALOG, useAreas, useDebouncedFilters, useMainTypes } from "@hooks";
 import { catalogKeys } from "@shared/libs/catalogKeys";
@@ -47,19 +48,9 @@ import { accentCard } from "@shared/utils/accentCard";
 import { crossfade } from "@shared/utils/crossfade";
 import { DEFAULT_PERIOD, PERIOD_PRESETS, periodLabel, presetRange } from "@shared/utils/period";
 import { proposedPlantId } from "@shared/utils/lastPlant";
-import AreaImageCoordinateSelector from "../areas/_components/AreaImageCoordinateSelector";
 import { PLANT_PLAN } from "../areas/_lib/plantPlan";
 import AreasChart from "./charts/AreasChart";
-import MainTypesChart from "./charts/MainTypesChart";
 import StatusChart from "./charts/StatusChart";
-import AssignedResponsibleChart from "./charts/AssignedResponsibleChart";
-import HistoricalChart from "./charts/HistoricalChart";
-import SankeyDiagramChart from "./charts/SankeyDiagramChart";
-import PackedBubbleChart from "./charts/PackedBubbleChart";
-import SolidGaugeMultiKpiChart from "./charts/SolidGaugeMultiKpiChart";
-import AreaRangeLineChart from "./charts/AreaRangeLineChart";
-import PriorityInterventionChart from "./charts/PriorityInterventionChart";
-import RiskLevelChart from "./charts/RiskLevelChart";
 import { DashboardFiltersBar, type DashboardFilters } from "./_components/DashboardFiltersBar";
 import LazyChart, { LAZY_CHART_PENDING } from "./_components/LazyChart";
 import summaryBones from "./dashboard-summary.bones.json";
@@ -71,6 +62,24 @@ import {
   useDashboardSummary,
   usePrefetchDashboardCharts,
 } from "./_components/useDashboardSummary";
+
+// Gráficas bajo el pliegue: code splitting real junto con <LazyChart> para que
+// el chunk inicial de /dashboard solo cargue las dos gráficas superiores.
+const MainTypesChart = lazy(() => import("./charts/MainTypesChart"));
+const AssignedResponsibleChart = lazy(() => import("./charts/AssignedResponsibleChart"));
+const SankeyDiagramChart = lazy(() => import("./charts/SankeyDiagramChart"));
+const PackedBubbleChart = lazy(() => import("./charts/PackedBubbleChart"));
+const SolidGaugeMultiKpiChart = lazy(() => import("./charts/SolidGaugeMultiKpiChart"));
+const AreaRangeLineChart = lazy(() => import("./charts/AreaRangeLineChart"));
+const PriorityInterventionChart = lazy(() => import("./charts/PriorityInterventionChart"));
+const RiskLevelChart = lazy(() => import("./charts/RiskLevelChart"));
+
+// Pestañas secundarias: se descargan solo al abrirlas (evita cargar el mapa
+// interactivo con react-zoom-pan-pinch y el histórico en el resumen inicial).
+const AreaImageCoordinateSelector = lazy(
+  () => import("../areas/_components/AreaImageCoordinateSelector"),
+);
+const HistoricalChart = lazy(() => import("./charts/HistoricalChart"));
 
 // "Ampliar el periodo" del aviso sin hallazgos: un atajo del control de
 // periodo (antes, 90 días sueltos).
@@ -252,12 +261,21 @@ const DashboardPage = () => {
   // pedía las ~12 consultas de la pantalla una vez por cada opción.
   const { debounced: queryFilters } = useDebouncedFilters(filters);
 
+  useEffect(() => {
+    if (hdsOnly) {
+      window.location.replace("/hds");
+    }
+  }, [hdsOnly]);
+
   // Estado de la pantalla: un solo aviso (sin planta, sin periodo, sin
   // hallazgos o error) en lugar de uno por gráfica. Las gráficas se montan
   // solo con datos que mostrar.
-  const summary = useDashboardSummary(queryFilters);
-  // Los datos de las gráficas salen junto con el resumen, sin esperarlo.
-  usePrefetchDashboardCharts(queryFilters, !isHeatmapView && !isHistoricalView);
+  const summary = useDashboardSummary(queryFilters, !hdsOnly);
+  // Solo precarga las gráficas visibles arriba del pliegue (sin disparar 9
+  // consultas de golpe ni pedir proyecciones ocultas).
+  usePrefetchDashboardCharts(queryFilters, !hdsOnly && !isHeatmapView && !isHistoricalView, {
+    skipProjectionCharts: shouldHideProjectionCharts,
+  });
   const hasExtraFilters =
     filters.areaIds.length > 0 ||
     filters.responsibleIds.length > 0 ||
@@ -394,7 +412,7 @@ const DashboardPage = () => {
   const areas =
     useAreas(
       { manufacturingPlantId: filters.manufacturingPlantId },
-      { enabled: !!filters.manufacturingPlantId },
+      { enabled: !hdsOnly && !!filters.manufacturingPlantId },
     ).data ?? EMPTY_CATALOG;
 
   // Responsables del filtro: con zonas y periodo, los que tienen hallazgos
@@ -419,22 +437,28 @@ const DashboardPage = () => {
     queryKey: shouldLoadResponsiblesByArea
       ? ["dashboard", "responsibles", responsiblesParams]
       : catalogKeys.users(responsiblesParams),
-    queryFn: () =>
+    queryFn: ({ signal }) =>
       shouldLoadResponsiblesByArea
-        ? DashboardService.findResponsiblesByFilters({
-            manufacturingPlantId: queryFilters.manufacturingPlantId,
-            startDate: queryFilters.startDate,
-            endDate: queryFilters.endDate,
-            areaIds: queryFilters.areaIds,
-            states: queryFilters.states,
-            ...(queryFilters.mainTypeIds.length > 0 && {
-              mainTypeIds: queryFilters.mainTypeIds,
-            }),
-          })
-        : UsersService.findAll({
-            manufacturingPlantId: queryFilters.manufacturingPlantId,
-          }),
-    enabled: !!queryFilters.manufacturingPlantId,
+        ? DashboardService.findResponsiblesByFilters(
+            {
+              manufacturingPlantId: queryFilters.manufacturingPlantId,
+              startDate: queryFilters.startDate,
+              endDate: queryFilters.endDate,
+              areaIds: queryFilters.areaIds,
+              states: queryFilters.states,
+              ...(queryFilters.mainTypeIds.length > 0 && {
+                mainTypeIds: queryFilters.mainTypeIds,
+              }),
+            },
+            signal,
+          )
+        : UsersService.findAll(
+            {
+              manufacturingPlantId: queryFilters.manufacturingPlantId,
+            },
+            signal,
+          ),
+    enabled: !hdsOnly && !!queryFilters.manufacturingPlantId,
     placeholderData: keepPreviousData,
   });
 
@@ -446,6 +470,7 @@ const DashboardPage = () => {
 
   // Mapa de calor: solo mientras se ve esa vista y con planta y periodo.
   const isHeatmapEnabled =
+    !hdsOnly &&
     isHeatmapView &&
     !!queryFilters.manufacturingPlantId &&
     !!queryFilters.startDate &&
@@ -464,18 +489,21 @@ const DashboardPage = () => {
         states: queryFilters.states,
       },
     ],
-    queryFn: () =>
-      DashboardService.findHeatmapByFilters({
-        manufacturingPlantId: queryFilters.manufacturingPlantId,
-        startDate: queryFilters.startDate,
-        endDate: queryFilters.endDate,
-        areaIds: queryFilters.areaIds,
-        responsibleIds: queryFilters.responsibleIds,
-        states: queryFilters.states,
-        ...(queryFilters.mainTypeIds.length > 0 && {
-          mainTypeIds: queryFilters.mainTypeIds,
-        }),
-      }),
+    queryFn: ({ signal }) =>
+      DashboardService.findHeatmapByFilters(
+        {
+          manufacturingPlantId: queryFilters.manufacturingPlantId,
+          startDate: queryFilters.startDate,
+          endDate: queryFilters.endDate,
+          areaIds: queryFilters.areaIds,
+          responsibleIds: queryFilters.responsibleIds,
+          states: queryFilters.states,
+          ...(queryFilters.mainTypeIds.length > 0 && {
+            mainTypeIds: queryFilters.mainTypeIds,
+          }),
+        },
+        signal,
+      ),
     enabled: isHeatmapEnabled,
   });
   const heatmapData = isHeatmapEnabled ? (heatmapQuery.data ?? null) : null;
@@ -540,7 +568,7 @@ const DashboardPage = () => {
   };
 
   if (hdsOnly) {
-    return window.location.replace("/hds");
+    return null;
   }
 
   return (
@@ -583,7 +611,9 @@ const DashboardPage = () => {
           {isHistoricalView ? (
             <Grid size={{ xs: 12 }}>
               <Paper sx={{ minHeight: 500, p: 2 }}>
-                <HistoricalChart />
+                <Suspense fallback={<Skeleton variant="rounded" height={460} />}>
+                  <HistoricalChart />
+                </Suspense>
               </Paper>
             </Grid>
           ) : (
@@ -684,13 +714,15 @@ const DashboardPage = () => {
                   }}
                   data-dashboard-export="chart"
                 >
-                  <AreaImageCoordinateSelector
-                    plan={PLANT_PLAN}
-                    mode="heatmap"
-                    heatmapHeaderTitle={heatmapFiltersTitle}
-                    heatmapData={heatmapData}
-                    loading={isHeatmapLoading}
-                  />
+                  <Suspense fallback={<Skeleton variant="rounded" height={540} />}>
+                    <AreaImageCoordinateSelector
+                      plan={PLANT_PLAN}
+                      mode="heatmap"
+                      heatmapHeaderTitle={heatmapFiltersTitle}
+                      heatmapData={heatmapData}
+                      loading={isHeatmapLoading}
+                    />
+                  </Suspense>
                 </Grid>
               )}
 

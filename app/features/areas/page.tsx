@@ -40,13 +40,16 @@ const AreasPage = () => {
     allowAllRows: true,
     filters,
     sort: sort.sort,
-    fetcher: (filters, { page, limit, ...sorting }) =>
-      AreasService.findAllPaginated({
-        ...filters,
-        page,
-        limit,
-        ...sorting,
-      }),
+    fetcher: (filters, { page, limit, ...sorting }, signal) =>
+      AreasService.findAllPaginated(
+        {
+          ...filters,
+          page,
+          limit,
+          ...sorting,
+        },
+        signal,
+      ),
   });
 
   return (

@@ -89,7 +89,10 @@ const server = createServer(async (req, res) => {
   // Los source maps son privados (se suben a OpenObserve en el deploy): aunque
   // alguno quedara en dist, nunca se entregan; exponían todo el código fuente.
   // Los `.br`/`.gz` precomprimidos solo se entregan como Content-Encoding.
-  if (/\.(?:map|gz|br)$/i.test(pathname)) return fail(404);
+  // `security-headers.json` es configuración interna del servidor estático.
+  const securityHeadersPath = `/${SECURITY_HEADERS_FILE.toLowerCase()}`;
+  if (/\.(?:map|gz|br)$/i.test(pathname) || pathname.toLowerCase() === securityHeadersPath)
+    return fail(404);
   if (pathname === "/api/deployment-version") pathname = "/deployment-version.json";
   let file = resolve(root, `.${pathname}`);
   if (!file.startsWith(root + sep) && file !== root) return fail(403);
@@ -113,6 +116,7 @@ const server = createServer(async (req, res) => {
     // Según el archivo que se entrega, no según la URL pedida: "/assets%2F..%2Findex.html"
     // es index.html y no debe quedar en caché como un asset inmutable.
     const served = `/${relative(root, actual).split(sep).join("/")}`;
+    if (served.toLowerCase() === securityHeadersPath) return fail(404);
     const cache = cacheControl(served, actual);
     res.setHeader("Cache-Control", cache);
     if (cache !== NO_STORE) {

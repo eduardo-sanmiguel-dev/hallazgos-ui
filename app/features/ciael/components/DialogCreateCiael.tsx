@@ -22,7 +22,7 @@ import dayjs, { Dayjs } from "dayjs";
 import "dayjs/locale/es";
 
 import { AssociatedTasksService } from "_services/associated-tasks.service";
-import { Transition } from "@routes/hallazgos/_components/EvidencePreview";
+import SlideUpTransition from "@shared/components/SlideUpTransition";
 import { TypeOfLinksService } from "_services/type-of-links.service";
 import { NUMERIC_INPUT } from "@shared/utils/inputModes";
 import FormSection from "@shared/components/FormSection";
@@ -30,7 +30,8 @@ import FormActions from "@shared/components/FormActions";
 import { useConfirmDialog } from "@shared/components/ConfirmDialog";
 import { CiaelSelectField } from "./CiaelSelectField";
 import { useFormFieldErrors } from "@hooks/useFieldErrors";
-import { EMPTY_CATALOG, useCatalog, useTypesOfEvents, useZones } from "@hooks";
+import { useBeforeUnload } from "@hooks/useBeforeUnload";
+import { EMPTY_CATALOG, useCatalog, useIdempotencyKey, useTypesOfEvents, useZones } from "@hooks";
 import {
   AccidentPositionsService,
   AtAgentsService,
@@ -135,19 +136,28 @@ export default function DialogCreateCiael({ open, setOpen, getData }: Props) {
 
   // Cada error se quita al cambiar su campo; los demás siguen marcados.
   const { failAll, failFromApi, errorOf, fieldProps } = useFormFieldErrors(form);
+  const submission = useIdempotencyKey();
 
   const createMutation = useMutation({
-    mutationFn: CiaelsService.create,
+    mutationFn: (payload: Parameters<typeof CiaelsService.create>[0]) =>
+      CiaelsService.create(payload, { idempotencyKey: submission.key() }),
     onSuccess: () => {
+      submission.settle();
       getData();
       toast.success("CIAEL creado con éxito");
       handleClose();
     },
-    onError: (error) => failFromApi(error, ciaelApiField),
+    onError: (error) => {
+      submission.settle(error);
+      failFromApi(error, ciaelApiField);
+    },
   });
   const isLoading = createMutation.isPending;
 
+  useBeforeUnload(open && (isFormDirty(form) || isLoading));
+
   const handleClose = () => {
+    submission.settle();
     setOpen(false);
     setForm(initialForm);
   };
@@ -267,7 +277,7 @@ export default function DialogCreateCiael({ open, setOpen, getData }: Props) {
       fullScreen
       open={open}
       onClose={requestClose}
-      slots={{ transition: Transition }}
+      slots={{ transition: SlideUpTransition }}
       aria-labelledby="ciael-dialog-title"
     >
       <AppBar sx={{ position: "relative" }}>

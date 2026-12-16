@@ -9,7 +9,8 @@ import { DialogContent } from "@mui/material";
 import { DialogContentText } from "@mui/material";
 import { DialogTitle } from "@mui/material";
 
-import { AuthService, SESSION_ENDED_EVENT } from "@services";
+import { AuthService } from "@services/auth.service";
+import { SESSION_ENDED_EVENT } from "@services/sessionEvents";
 import { useUserSessionStore } from "@store";
 import { allowUnload } from "@hooks/useBeforeUnload";
 import { isDraftStorageAvailable, listUserDrafts } from "@shared/drafts/draftStore";

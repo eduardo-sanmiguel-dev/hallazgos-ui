@@ -13,21 +13,24 @@ const api = axiosWrapper({
 interface Payload {
   manufacturingPlantId: string;
   totalPeople: number;
-  rouleOfLifeId: string;
+  ruleOfLifeId: string;
   standardOfBehaviorId: string;
   areaOfBehaviorId: string;
-  employeeIds: number[];
+  employeesIds: number[];
 }
 
-const findAllPaginated = async ({
-  manufacturingPlantId,
-  areaOfBehaviorId,
-  name,
-  page,
-  limit,
-  orderBy,
-  order,
-}: IFiltersIcs & { page: number; limit: number } & SortQuery) => {
+const findAllPaginated = async (
+  {
+    manufacturingPlantId,
+    areaOfBehaviorId,
+    name,
+    page,
+    limit,
+    orderBy,
+    order,
+  }: IFiltersIcs & { page: number; limit: number } & SortQuery,
+  signal?: AbortSignal,
+) => {
   const { data } = await api.get<{ data: ICSData[]; count: number }>("", {
     params: {
       page,
@@ -37,6 +40,7 @@ const findAllPaginated = async ({
       ...(areaOfBehaviorId && { areaOfBehaviorId }),
       ...(name && { name }),
     },
+    signal,
   });
   return data;
 };
@@ -60,8 +64,8 @@ const update = async (id: number, payload: Payload) => {
   return data;
 };
 
-const catalogs = async () => {
-  const { data } = await api.get<CatalogICS[]>(`/catalogs`);
+const catalogs = async (signal?: AbortSignal) => {
+  const { data } = await api.get<CatalogICS[]>(`/catalogs`, { signal });
   return data;
 };
 

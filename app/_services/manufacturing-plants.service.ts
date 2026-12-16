@@ -20,13 +20,14 @@ const create = async (payload: Payload) => {
   return data;
 };
 
-const findAll = async (filters: { name?: string }) => {
+const findAll = async (filters: { name?: string }, signal?: AbortSignal) => {
   const { data } = await api.get<ManufacturingPlant[]>("", {
     params: {
       ...(filters?.name && {
         name: filters.name,
       }),
     },
+    signal,
   });
   return data;
 };

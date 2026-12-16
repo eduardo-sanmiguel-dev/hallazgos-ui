@@ -1,4 +1,13 @@
-import { KeyboardEvent, PointerEvent, ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  KeyboardEvent,
+  PointerEvent,
+  ReactNode,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import Image from "@shared/components/AppImage";
 import { useFlingToDismiss } from "@hooks/useFlingToDismiss";
@@ -159,22 +168,23 @@ function PhotoSlide({
 
   // La rueda acerca y aleja (sin listener pasivo: evita que la página o el
   // navegador hagan zoom). De lado sigue pasando de foto.
+  const onWheel = useEffectEvent((event: WheelEvent) => {
+    const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
+    if (sideways && !event.ctrlKey && zoom === ZOOM_MIN) return;
+    const spot = measure(event.clientX, event.clientY);
+    if (!spot) return;
+    if (zoom === ZOOM_MIN && !isInside(spot.point, spot.rect)) return;
+    event.preventDefault();
+    if (zoom === ZOOM_MIN) aimAt(spot.img, zoomOrigin(spot.point, spot.rect));
+    onZoom(wheelZoom(zoom, event.deltaY));
+  });
+
   useEffect(() => {
     const slide = slideRef.current;
     if (!slide || !current) return;
-    const onWheel = (event: WheelEvent) => {
-      const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-      if (sideways && !event.ctrlKey && zoom === ZOOM_MIN) return;
-      const spot = measure(event.clientX, event.clientY);
-      if (!spot) return;
-      if (zoom === ZOOM_MIN && !isInside(spot.point, spot.rect)) return;
-      event.preventDefault();
-      if (zoom === ZOOM_MIN) aimAt(spot.img, zoomOrigin(spot.point, spot.rect));
-      onZoom(wheelZoom(zoom, event.deltaY));
-    };
     slide.addEventListener("wheel", onWheel, { passive: false });
     return () => slide.removeEventListener("wheel", onWheel);
-  });
+  }, [current]);
 
   return (
     <Box

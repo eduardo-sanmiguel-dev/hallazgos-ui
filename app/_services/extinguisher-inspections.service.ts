@@ -1,4 +1,4 @@
-import axiosWrapper from "./axiosWrapper";
+import axiosWrapper, { idempotencyHeaders } from "./axiosWrapper";
 import { resolveDownloadFileName } from "@shared/utils/downloadFileName";
 import { EvaluationValues, ExtinguisherInspection, ExtinguisherType } from "@interfaces";
 import { sortQueryParams, type SortQuery } from "@shared/utils/tableSort";
@@ -37,13 +37,15 @@ const api = axiosWrapper({
   baseURL: "/extinguisher-inspections",
 });
 
-const create = async (payload: Payload) => {
-  const { data } = await api.post<ExtinguisherInspection>("", payload);
+const create = async (payload: Payload, options?: { idempotencyKey?: string }) => {
+  const { data } = await api.post<ExtinguisherInspection>("", payload, {
+    headers: idempotencyHeaders(options?.idempotencyKey),
+  });
   return data;
 };
 
-const findOne = async (id: number) => {
-  const { data } = await api.get<ExtinguisherInspection>(`/${id}`);
+const findOne = async (id: number, signal?: AbortSignal) => {
+  const { data } = await api.get<ExtinguisherInspection>(`/${id}`, { signal });
   return data;
 };
 
@@ -60,6 +62,7 @@ const findAllPaginated = async (
     page: number;
     limit: number;
   } & SortQuery,
+  signal?: AbortSignal,
 ) => {
   const { data } = await api.get<{
     data: ExtinguisherInspection[];
@@ -76,6 +79,7 @@ const findAllPaginated = async (
       ...(filters.startDate && { startDate: filters.startDate }),
       ...(filters.endDate && { endDate: filters.endDate }),
     },
+    signal,
   });
 
   return data;

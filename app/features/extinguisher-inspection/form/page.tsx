@@ -35,7 +35,10 @@ import DetailSection from "@shared/components/DetailSection";
 import StatusChip from "@shared/components/StatusChip";
 import { confirmByVibration, emphasize } from "@shared/utils/emphasize";
 import FormActions from "@shared/components/FormActions";
+import DraftNotice from "@shared/components/DraftNotice";
+import { useConfirmDialog } from "@shared/components/ConfirmDialog";
 import { useFieldErrors } from "@hooks/useFieldErrors";
+import { useFormDraft } from "@hooks/useFormDraft";
 import { isEditRecordPending, useEditRecord } from "@hooks/useEditRecord";
 import EditRecordState from "@shared/components/EditRecordState";
 import { EmergencyTeamsService, ExtinguisherInspectionsService, parseApiError } from "@services";
@@ -174,6 +177,7 @@ const ExtinguisherInspectionFormPage = () => {
   };
 
   const queryClient = useQueryClient();
+  const { confirm, confirmDialog } = useConfirmDialog();
 
   const cancel = () => {
     router.push("/extinguisher-inspection");
@@ -183,6 +187,12 @@ const ExtinguisherInspectionFormPage = () => {
   // calcula en el render (antes se copiaba a un estado con un efecto, que
   // agregaba un render al abrir).
   const idCurrent = Number(searchParams.get("id") || 0);
+  const draft = useFormDraft({
+    form: idCurrent ? null : "extinguisher-inspection:new",
+    content: { fields: form, photo: null },
+    hasContent: ({ fields }) => fields.evaluations.length > 0,
+    onRestore: ({ fields }) => setForm(fields),
+  });
   const record = useEditRecord(
     "extinguisher-inspection",
     idCurrent,
@@ -199,8 +209,9 @@ const ExtinguisherInspectionFormPage = () => {
     mutationFn: (payload: Parameters<typeof ExtinguisherInspectionsService.create>[0]) =>
       idCurrent
         ? ExtinguisherInspectionsService.update(idCurrent, payload)
-        : ExtinguisherInspectionsService.create(payload),
+        : ExtinguisherInspectionsService.create(payload, { idempotencyKey: draft.key() }),
     onSuccess: (saved) => {
+      if (!idCurrent) void draft.settle();
       const [id] = savedRecordIds(saved, idCurrent);
       showEnding(endings.inspectionSaved(Number(id), form.evaluations.length, !idCurrent));
       // La lista la enfatiza al volver (change blindness).
@@ -213,6 +224,7 @@ const ExtinguisherInspectionFormPage = () => {
     },
     // El aviso lo muestra el interceptor; aquí se marca dónde corregir.
     onError: (error) => {
+      if (!idCurrent) void draft.settle(error);
       failFromApi(error, inspectionApiField);
       const byIndex = evaluationApiErrors(parseApiError(error).fieldErrors);
       setEvaluationErrors({ byIndex, evaluations: form.evaluations });
@@ -287,22 +299,22 @@ const ExtinguisherInspectionFormPage = () => {
       emphasisTargetRef.current = null;
       emphasize(element, alpha(theme.palette.success.main, 0.28));
     }
-  });
+  }, [expandedUids, form.evaluations, theme.palette.success.main]);
 
   // Fuera del try/catch de handleDetectedQr: React Compiler no optimiza
   // condicionales dentro de un try y dejaba sin optimizar todo el formulario.
   const addScannedTeam = async (emergencyTeamId: number) => {
+    if (!form.manufacturingPlantId) {
+      toast.error("Seleccione una planta antes de crear una evaluación");
+      return;
+    }
+
     // Lectura al escanear: se pide en ese momento (sin caché vieja).
     const emergencyTeam = await queryClient.fetchQuery({
       queryKey: ["emergency-teams", emergencyTeamId],
       queryFn: () => EmergencyTeamsService.findOne(emergencyTeamId),
       staleTime: 0,
     });
-
-    if (!form.manufacturingPlantId) {
-      toast.error("Seleccione una planta antes de crear una evaluación");
-      return;
-    }
 
     if (Number(form.manufacturingPlantId) !== emergencyTeam.manufacturingPlant?.id) {
       toast.error("El equipo escaneado pertenece a una planta diferente a la seleccionada");
@@ -361,7 +373,7 @@ const ExtinguisherInspectionFormPage = () => {
     try {
       await addScannedTeam(emergencyTeamId);
     } catch {
-      toast.error("No se pudo obtener el equipo de emergencia desde el QR");
+      // El error HTTP ya lo muestra axiosWrapper; evitamos duplicar el aviso.
     }
   };
 
@@ -639,7 +651,39 @@ const ExtinguisherInspectionFormPage = () => {
       }),
     };
 
-    saveMutation.mutate(payload);
+    if (idCurrent) {
+      saveMutation.mutate(payload);
+      return;
+    }
+    void draft.markSending().then(() => saveMutation.mutate(payload));
+  };
+
+  const handlePlantChange = async (nextPlantId: string) => {
+    if (nextPlantId === form.manufacturingPlantId) return;
+    if (form.evaluations.length > 0) {
+      const ok = await confirm({
+        title: "¿Cambiar de planta?",
+        description:
+          "Al cambiar de planta se limpiarán las evaluaciones capturadas en este formulario.",
+        confirmLabel: "Cambiar planta",
+        cancelLabel: "Cancelar",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
+    setForm((prev) => ({
+      ...prev,
+      manufacturingPlantId: nextPlantId,
+      evaluations: [],
+    }));
+  };
+
+  const handleDiscardDraft = () => {
+    void draft.discard().then((wasLocked) => {
+      if (wasLocked) {
+        setForm({ manufacturingPlantId: "", evaluations: [] });
+      }
+    });
   };
 
   const evaluationsCount = form.evaluations.length;
@@ -716,17 +760,23 @@ const ExtinguisherInspectionFormPage = () => {
           }
         />
         <Stack spacing={3}>
+          {!idCurrent && (
+            <DraftNotice
+              offer={draft.offer}
+              lock={draft.lock}
+              onRestore={draft.restore}
+              onDiscard={handleDiscardDraft}
+              onRetry={save}
+              isSending={isLoading}
+            />
+          )}
           <DetailSection title="Inspección" description="Selecciona la planta de la inspección.">
             <Grid container spacing={2}>
               <SelectManufacturingPlantsOwn
                 value={form.manufacturingPlantId}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    manufacturingPlantId: e.target.value,
-                    evaluations: [],
-                  }))
-                }
+                onChange={(e) => {
+                  void handlePlantChange(e.target.value);
+                }}
                 error={errorOf("manufacturingPlantId")}
               />
             </Grid>
@@ -940,6 +990,7 @@ const ExtinguisherInspectionFormPage = () => {
             </Button>
           </DialogActions>
         </Dialog>
+        {confirmDialog}
       </Box>
     </LocalizationProvider>
   );

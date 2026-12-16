@@ -17,7 +17,7 @@ import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import { Link } from "@mui/material";
 import { Grid } from "@mui/material";
 
-import { AuthService } from "@services";
+import { AuthService } from "@services/auth.service";
 import { notify, isValidEmail } from "@shared/utils";
 import { NEXT_PARAM, safeNextPath } from "@shared/utils/nextPath";
 import MorphButton from "@shared/components/MorphButton";
@@ -77,13 +77,21 @@ const FormLogin = ({ setForgotPassword }: Props) => {
       return;
     }
 
-    loginMutation.mutate({ email, password });
+    loginMutation.mutate({ email: emailClear, password: passwordClear });
   };
 
   // El margen negativo compensa el espacio transparente bajo el logo, que
   // crece con su ancho (más chico en celular).
   return (
-    <Box sx={{ mt: { xs: -6, sm: -8 } }}>
+    <Box
+      component="form"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void login();
+      }}
+      sx={{ mt: { xs: -6, sm: -8 } }}
+    >
       <TextField
         margin="normal"
         fullWidth
@@ -104,7 +112,7 @@ const FormLogin = ({ setForgotPassword }: Props) => {
           endAdornment={
             <InputAdornment position="end">
               <IconButton
-                aria-label={showPassword ? "hide the password" : "display the password"}
+                aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
                 onClick={handleClickShowPassword}
                 onMouseDown={handleMouseDownPassword}
                 onMouseUp={handleMouseUpPassword}
@@ -114,14 +122,14 @@ const FormLogin = ({ setForgotPassword }: Props) => {
               </IconButton>
             </InputAdornment>
           }
-          label="Password"
+          label="Contraseña"
         />
       </FormControl>
       <MorphButton
+        type="submit"
         fullWidth
         variant="contained"
         sx={{ mt: 3, mb: 2 }}
-        onClick={login}
         loading={isLoading}
         disabled={isLoading}
       >
@@ -129,7 +137,13 @@ const FormLogin = ({ setForgotPassword }: Props) => {
       </MorphButton>
       <Grid container>
         <Grid size="grow">
-          <Link variant="body2" onClick={() => setForgotPassword(true)} sx={{ cursor: "pointer" }}>
+          <Link
+            component="button"
+            type="button"
+            variant="body2"
+            onClick={() => setForgotPassword(true)}
+            sx={{ cursor: "pointer" }}
+          >
             ¿Has olvidado tu contraseña?
           </Link>
         </Grid>

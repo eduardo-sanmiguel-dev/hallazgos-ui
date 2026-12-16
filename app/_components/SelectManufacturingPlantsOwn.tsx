@@ -51,30 +51,37 @@ export default function SelectManufacturingPlantsOwn(props: Props) {
   const userId = useUserSessionStore((state) => state.id);
   const catalog = useManufacturingPlants({ enabled: source === "catalog" });
   const plants = source === "catalog" ? (catalog.data ?? EMPTY_CATALOG) : sessionPlants;
-  const remembered =
-    usePlantSelectionStore((state) => state.byUser[userId]) ?? readLastPlant(userId);
+  const storeRemembered = usePlantSelectionStore((state) => state.byUser[userId]);
   const select = usePlantSelectionStore((state) => state.select);
   const restored = useRef<{ userId: number; remembered: string | null } | null>(null);
+  const isMultiple = props.multiple === true;
+  const singleValue = isMultiple ? "" : props.value;
+  const singleOnChange = isMultiple ? undefined : props.onChange;
 
   useEffect(() => {
     // Las asignaciones multiples nunca cambian la planta de trabajo ni se autocompletan.
-    if (props.multiple || disabled || !restoreSelection || !userId || !plants.length) return;
+    if (isMultiple || !singleOnChange || disabled || !restoreSelection || !userId || !plants.length)
+      return;
+    // Leer localStorage solo dentro del efecto (nunca en el render).
+    const remembered = storeRemembered ?? readLastPlant(userId);
     const first = restored.current?.userId !== userId;
     const preferenceChanged = !first && restored.current?.remembered !== remembered;
     restored.current = { userId, remembered };
     // Un registro, borrador o enlace explicito tiene prioridad al montar.
-    if ((first && props.value) || (!first && (!isFilter || !preferenceChanged))) return;
+    if ((first && singleValue) || (!first && (!isFilter || !preferenceChanged))) return;
     const next = restoredPlantId(plants, userId, remembered, defaultToFirst);
-    if (next !== props.value)
-      props.onChange({ target: { value: next, name: name ?? "" } } as SelectChangeEvent<string>);
+    if (next !== singleValue)
+      singleOnChange({ target: { value: next, name: name ?? "" } } as SelectChangeEvent<string>);
   }, [
-    props,
+    isMultiple,
+    singleValue,
+    singleOnChange,
     disabled,
     restoreSelection,
     defaultToFirst,
     userId,
     plants,
-    remembered,
+    storeRemembered,
     isFilter,
     name,
   ]);

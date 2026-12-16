@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Skeleton } from "@mui/material";
 
@@ -15,10 +15,9 @@ interface Props {
 
 /**
  * Monta la gráfica cuando se acerca a la pantalla (300 px antes) y ya no la
- * desmonta. Antes el dashboard dibujaba sus once gráficas de Highcharts a la
- * vez al cargar y con cada filtro: bloqueos de más de 1 s en celulares
- * (RUM). Los datos se siguen precargando todos juntos
- * (usePrefetchDashboardCharts), así que al llegar a la gráfica ya están.
+ * desmonta. Envuelve el contenido en `<Suspense>` para soportar componentes
+ * cargados con `React.lazy` manteniendo `data-lazy-chart="pending"` mientras
+ * se descarga el chunk (así la exportación a PDF espera a que estén listas).
  */
 export default function LazyChart({ children, height, force = false }: Props) {
   const placeholder = useRef<HTMLSpanElement>(null);
@@ -39,7 +38,22 @@ export default function LazyChart({ children, height, force = false }: Props) {
     return () => observer.disconnect();
   }, [mounted]);
 
-  if (mounted) return children;
+  if (mounted) {
+    return (
+      <Suspense
+        fallback={
+          <Skeleton
+            variant="rounded"
+            height={height}
+            data-lazy-chart="pending"
+            aria-label="Cargando gráfica…"
+          />
+        }
+      >
+        {children}
+      </Suspense>
+    );
+  }
 
   return (
     <Skeleton

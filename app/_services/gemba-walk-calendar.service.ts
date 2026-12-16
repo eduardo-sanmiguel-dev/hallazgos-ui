@@ -1,4 +1,4 @@
-import axiosWrapper from "./axiosWrapper";
+import axiosWrapper, { idempotencyHeaders } from "./axiosWrapper";
 import { GembaWalkCalendar } from "@interfaces";
 import { sortQueryParams, type SortQuery } from "@shared/utils/tableSort";
 
@@ -24,17 +24,22 @@ const api = axiosWrapper({
   baseURL: "/gemba-walk/calendar",
 });
 
-const create = async (payload: PayloadCreate) => {
-  const { data } = await api.post<GembaWalkCalendar[]>("", payload);
+const create = async (payload: PayloadCreate, options?: { idempotencyKey?: string }) => {
+  const { data } = await api.post<GembaWalkCalendar[]>("", payload, {
+    headers: idempotencyHeaders(options?.idempotencyKey),
+  });
   return data;
 };
 
-const findAll = async (filters: {
-  manufacturingPlantId?: string;
-  gembaWalkZoneId?: string;
-  startDate?: string;
-  endDate?: string;
-}) => {
+const findAll = async (
+  filters: {
+    manufacturingPlantId?: string;
+    gembaWalkZoneId?: string;
+    startDate?: string;
+    endDate?: string;
+  },
+  signal?: AbortSignal,
+) => {
   const { data } = await api.get<GembaWalkCalendar[]>("", {
     params: {
       ...(filters?.manufacturingPlantId && {
@@ -50,6 +55,7 @@ const findAll = async (filters: {
         endDate: filters.endDate,
       }),
     },
+    signal,
   });
   return data;
 };
@@ -66,17 +72,20 @@ const remove = async (id: number) => {
 
 // Igual que findAll, pero paginado en la BD (page 1-based).
 // Los filtros vacíos no se envían.
-const findAllPaginated = async ({
-  page,
-  limit,
-  orderBy,
-  order,
-  ...filters
-}: {
-  page: number;
-  limit: number;
-  [key: string]: string | number | undefined;
-} & SortQuery) => {
+const findAllPaginated = async (
+  {
+    page,
+    limit,
+    orderBy,
+    order,
+    ...filters
+  }: {
+    page: number;
+    limit: number;
+    [key: string]: string | number | undefined;
+  } & SortQuery,
+  signal?: AbortSignal,
+) => {
   const { data } = await api.get<{ data: GembaWalkCalendar[]; count: number }>("", {
     params: {
       includeInactive: true,
@@ -87,6 +96,7 @@ const findAllPaginated = async ({
         Object.entries(filters).filter(([, value]) => value !== "" && value !== undefined),
       ),
     },
+    signal,
   });
   return data;
 };

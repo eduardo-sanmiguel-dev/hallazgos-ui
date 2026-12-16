@@ -34,15 +34,16 @@ const api = axiosWrapper({
 });
 
 // Indica si el usuario de la sesión es observador (acceso al módulo).
-const access = async () => {
-  const { data } = await api.get<{ isObserver: boolean }>("/access");
+const access = async (signal?: AbortSignal) => {
+  const { data } = await api.get<{ isObserver: boolean }>("/access", { signal });
   return data;
 };
 
 // Eventos de hoy de la planta sin recorrido registrado.
-const findAvailableEvents = async (manufacturingPlantId: string) => {
+const findAvailableEvents = async (manufacturingPlantId: string, signal?: AbortSignal) => {
   const { data } = await api.get<GembaWalkCalendar[]>("/available-events", {
     params: { manufacturingPlantId },
+    signal,
   });
   return data;
 };
@@ -57,13 +58,17 @@ const start = async (gembaWalkCalendarId: number) => {
 };
 
 // Solo lectura. startDate / endDate en ISO 8601 con zona.
-const findCalendar = async (filters: {
-  manufacturingPlantId: string;
-  startDate: string;
-  endDate: string;
-}) => {
+const findCalendar = async (
+  filters: {
+    manufacturingPlantId: string;
+    startDate: string;
+    endDate: string;
+  },
+  signal?: AbortSignal,
+) => {
   const { data } = await api.get<GembaWalkScheduleEvent[]>("/calendar", {
     params: filters,
+    signal,
   });
   return data;
 };
@@ -92,6 +97,7 @@ const findAllPaginated = async (
     page: number;
     limit: number;
   } & SortQuery,
+  signal?: AbortSignal,
 ) => {
   const { data } = await api.get<{ data: GembaWalk[]; count: number }>("", {
     params: {
@@ -107,12 +113,13 @@ const findAllPaginated = async (
       ...(filters.nameLocation && { nameLocation: filters.nameLocation }),
       ...(filters.isAdditional && { isAdditional: filters.isAdditional }),
     },
+    signal,
   });
   return data;
 };
 
-const findOne = async (id: number) => {
-  const { data } = await api.get<GembaWalk>(`/${id}`);
+const findOne = async (id: number, signal?: AbortSignal) => {
+  const { data } = await api.get<GembaWalk>(`/${id}`, { signal });
   return data;
 };
 

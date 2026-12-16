@@ -182,10 +182,28 @@ export function useFormDraft<T>({ form, content, hasContent, onRestore }: Option
    * antes de salir: al desmontar se cancela el que estaba por ocurrir). No
    * pisa un borrador que todavía se está ofreciendo ni uno en solo lectura.
    */
-  const flush = async () => {
+  const flush = useCallback(async () => {
     if (!ready || lock || !form || !userId || isAlreadySent()) return;
     if (hasContentRef.current(contentRef.current)) await save("none");
-  };
+  }, [ready, lock, form, userId, save]);
+
+  // En móvil (abrir cámara nativa, cambiar de app o bloquear pantalla) los
+  // timers de 800 ms se suspenden: guardamos de inmediato al pasar a fondo.
+  useEffect(() => {
+    if (!ready || lock || !form || !userId) return;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") void flush();
+    };
+    const onPageHide = () => {
+      void flush();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [ready, lock, form, userId, flush]);
 
   /** Aplica el borrador ofrecido; con envío pendiente, en solo lectura. */
   const restore = () => {

@@ -1,5 +1,7 @@
 import { useEffect } from "react";
+import { toast } from "sonner";
 
+import { hasUnsavedWork } from "@hooks/useBeforeUnload";
 import { connectDeploymentUpdates } from "@services/deploymentUpdates";
 
 export default function DeploymentUpdates() {
@@ -27,6 +29,21 @@ export default function DeploymentUpdates() {
           return false;
         }
         if (!active) return false;
+        // Con cambios sin guardar (p. ej. cámara abierta o inspección en curso)
+        // nunca recargamos encima: avisamos para que actualice al terminar.
+        if (hasUnsavedWork()) {
+          toast.info("Hay una actualización disponible", {
+            id: "deployment-update",
+            description: "Termina de guardar tus cambios y actualiza para cargar la nueva versión.",
+            duration: Infinity,
+            closeButton: true,
+            action: {
+              label: "Actualizar ahora",
+              onClick: () => window.location.reload(),
+            },
+          });
+          return true;
+        }
         window.location.reload();
         return true;
       },

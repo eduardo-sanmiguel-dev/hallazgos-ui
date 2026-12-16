@@ -1,5 +1,3 @@
-import jsQR from "jsqr";
-
 /**
  * Lectura del QR del extintor desde el video de la cámara.
  *
@@ -47,7 +45,9 @@ const nativeQrDetector = async () => {
   }
 };
 
-const jsQrReader = (): QrReader => {
+const jsQrReader = async (): Promise<QrReader> => {
+  // Se carga solo cuando el navegador no tiene BarcodeDetector nativo (p. ej. iOS/Firefox).
+  const { default: jsQR } = await import("jsqr");
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d", { willReadFrequently: true });
 
@@ -70,7 +70,7 @@ export const createQrReader = async (): Promise<QrReader> => {
   const detector = await nativeQrDetector();
   const read: QrReader = detector
     ? async (video) => (await detector.detect(video))[0]?.rawValue || null
-    : jsQrReader();
+    : await jsQrReader();
 
   return async (video) => {
     try {

@@ -22,9 +22,9 @@ test.describe("Contraseña", () => {
     await page.goto("/");
     const password = page.getByLabel("Contraseña", { exact: true });
     await password.fill("secreto");
-    await page.getByRole("button", { name: "display the password" }).click();
+    await page.getByRole("button", { name: "Mostrar contraseña" }).click();
     await expect(password).toHaveAttribute("type", "text");
-    await page.getByRole("button", { name: "hide the password" }).click();
+    await page.getByRole("button", { name: "Ocultar contraseña" }).click();
     await expect(password).toHaveAttribute("type", "password");
   });
 

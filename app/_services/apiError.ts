@@ -75,9 +75,13 @@ const DEFAULT_MESSAGES: Partial<Record<ApiErrorKind, string>> = {
 
 const KIND_BY_CODE: Record<string, ApiErrorKind> = {
   VALIDATION_FAILED: "validation",
+  BAD_REQUEST: "validation",
+  UNPROCESSABLE_ENTITY: "validation",
   SESSION_EXPIRED: "session",
   INVALID_CREDENTIALS: "credentials",
+  UNAUTHORIZED: "credentials",
   FORBIDDEN: "forbidden",
+  FORBIDDEN_ORIGIN: "forbidden",
   NOT_FOUND: "notFound",
   CONFLICT: "conflict",
   PAYLOAD_TOO_LARGE: "tooLarge",

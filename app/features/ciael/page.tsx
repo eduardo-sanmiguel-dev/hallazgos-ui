@@ -43,7 +43,8 @@ const CiaelPage = () => {
     key: "ciael",
     filters,
     sort: sort.sort,
-    fetcher: (filters, params) => CiaelsService.findAllPaginated({ ...filters, ...params }),
+    fetcher: (filters, params, signal) =>
+      CiaelsService.findAllPaginated({ ...filters, ...params }, signal),
   });
 
   return (

@@ -39,14 +39,14 @@ interface CatalogOptions {
  */
 export const useCatalog = <T>(
   name: string,
-  queryFn: () => Promise<T>,
+  queryFn: (signal?: AbortSignal) => Promise<T>,
   { enabled = true, params = {} }: CatalogOptions & { params?: object } = {},
 ) =>
   useQuery({
     queryKey: ["catalogs", name, catalogParams(params)],
-    // Sin argumentos: React Query pasa su contexto y algunos findAll aceptan
-    // filtros como primer parámetro.
-    queryFn: () => queryFn(),
+    // Solo `signal` (no el objeto completo de React Query, para evitar
+    // confusión con servicios cuyo primer parámetro son filtros).
+    queryFn: ({ signal }) => queryFn(signal),
     staleTime: CATALOG_STALE_TIME,
     enabled,
   });
@@ -54,14 +54,14 @@ export const useCatalog = <T>(
 export const useMainTypes = () =>
   useQuery({
     queryKey: catalogKeys.mainTypes(),
-    queryFn: () => MainTypesService.findAll({}),
+    queryFn: ({ signal }) => MainTypesService.findAll({}, signal),
     staleTime: CATALOG_STALE_TIME,
   });
 
 export const useZones = (filters: ZonesFilters = {}, { enabled = true }: CatalogOptions = {}) =>
   useQuery({
     queryKey: catalogKeys.zones(filters),
-    queryFn: () => ZonesService.findAll(filters),
+    queryFn: ({ signal }) => ZonesService.findAll(filters, signal),
     staleTime: CATALOG_STALE_TIME,
     enabled,
   });
@@ -72,7 +72,7 @@ export const useProcesses = (
 ) =>
   useQuery({
     queryKey: catalogKeys.processes(filters),
-    queryFn: () => ProcessesService.findAll(filters),
+    queryFn: ({ signal }) => ProcessesService.findAll(filters, signal),
     staleTime: CATALOG_STALE_TIME,
     enabled,
   });
@@ -80,7 +80,7 @@ export const useProcesses = (
 export const useManufacturingPlants = ({ enabled = true }: CatalogOptions = {}) =>
   useQuery({
     queryKey: catalogKeys.manufacturingPlants(),
-    queryFn: () => ManufacturingPlantsService.findAll({}),
+    queryFn: ({ signal }) => ManufacturingPlantsService.findAll({}, signal),
     staleTime: CATALOG_STALE_TIME,
     enabled,
   });
@@ -88,17 +88,18 @@ export const useManufacturingPlants = ({ enabled = true }: CatalogOptions = {}) 
 export const useAreas = (filters: AreasFilters = {}, { enabled = true }: CatalogOptions = {}) =>
   useQuery({
     queryKey: catalogKeys.areas(filters),
-    queryFn: () => AreasService.findAll(filters),
+    queryFn: ({ signal }) => AreasService.findAll(filters, signal),
     staleTime: CATALOG_STALE_TIME,
     enabled,
   });
 
 /** Áreas, puestos, géneros y plantas de colaboradores. */
-export const useEmployeeCatalogs = () =>
+export const useEmployeeCatalogs = ({ enabled = true }: CatalogOptions = {}) =>
   useQuery({
     queryKey: catalogKeys.employeeCatalogs(),
-    queryFn: () => EmployeesService.catalogs(),
+    queryFn: ({ signal }) => EmployeesService.catalogs(signal),
     staleTime: CATALOG_STALE_TIME,
+    enabled,
   });
 
 export const useGembaWalkZones = (
@@ -107,7 +108,7 @@ export const useGembaWalkZones = (
 ) =>
   useQuery({
     queryKey: catalogKeys.gembaWalkZones(filters),
-    queryFn: () => GembaWalkZonesService.findAll(filters),
+    queryFn: ({ signal }) => GembaWalkZonesService.findAll(filters, signal),
     staleTime: CATALOG_STALE_TIME,
     enabled,
   });
@@ -116,13 +117,13 @@ export const useGembaWalkZones = (
 export const useIcsCatalogs = () =>
   useQuery({
     queryKey: catalogKeys.icsCatalogs(),
-    queryFn: () => IcsService.catalogs(),
+    queryFn: ({ signal }) => IcsService.catalogs(signal),
     staleTime: CATALOG_STALE_TIME,
   });
 
 export const useTypesOfEvents = () =>
   useQuery({
     queryKey: catalogKeys.typesOfEvents(),
-    queryFn: () => TypesOfEventsService.findAll(),
+    queryFn: ({ signal }) => TypesOfEventsService.findAll(signal),
     staleTime: CATALOG_STALE_TIME,
   });

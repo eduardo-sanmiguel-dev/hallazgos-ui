@@ -51,13 +51,16 @@ const GembaWalkZonesPage = () => {
     allowAllRows: true,
     filters,
     sort: sort.sort,
-    fetcher: (filters, { page, limit, ...sorting }) =>
-      GembaWalkZonesService.findAllPaginated({
-        ...filters,
-        page,
-        limit,
-        ...sorting,
-      }),
+    fetcher: (filters, { page, limit, ...sorting }, signal) =>
+      GembaWalkZonesService.findAllPaginated(
+        {
+          ...filters,
+          page,
+          limit,
+          ...sorting,
+        },
+        signal,
+      ),
   });
 
   return (

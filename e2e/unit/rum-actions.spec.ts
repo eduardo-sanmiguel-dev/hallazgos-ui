@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, test, vi } from "vite-plus/test";
 import {
   contextualActionName,
@@ -5,10 +7,8 @@ import {
   rumModule,
 } from "../../app/_shared/utils/rumActionNames";
 import { shouldSendRumEvent, trackPressTargets } from "../../app/_shared/utils/rum";
-import { trackSystemResult } from "../../app/_shared/utils/rumActions";
-
-vi.mock("@openobserve/browser-rum", () => ({ openobserveRum: { addAction: vi.fn() } }));
-import { openobserveRum } from "@openobserve/browser-rum";
+import { registerRumInstance, trackSystemResult } from "../../app/_shared/utils/rumActions";
+import { TEXT_ENTRY_SELECTOR } from "../../app/_shared/utils/rumControls";
 
 describe("Nombres de acciones de RUM", () => {
   test("distingue firma y entrega, conservando el módulo de origen", () => {
@@ -70,6 +70,7 @@ class FakeElement {
     private readonly options: {
       control?: FakeElement | null;
       point?: boolean;
+      textEntry?: boolean;
       cursorAncestor?: FakeElement | null;
       cursor?: string;
       name?: string;
@@ -82,6 +83,7 @@ class FakeElement {
     return this.options.control === undefined ? this : this.options.control;
   }
   matches(selector: string) {
+    if (selector === TEXT_ENTRY_SELECTOR) return !!this.options.textEntry;
     return selector === ".highcharts-point" && !!this.options.point;
   }
   contains(other: unknown) {
@@ -201,6 +203,13 @@ describe("Clics de frustración: solo en controles", () => {
     vi.unstubAllGlobals();
   });
 
+  test("descarta clics dentro de textarea o input de texto para evitar falsos dead clicks", () => {
+    vi.stubGlobal("Element", FakeElement);
+    const textarea = new FakeElement({ textEntry: true });
+    expect(shouldSendRumEvent(click(textarea).event, click(textarea).context)).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
   test("los demás controles se envían como antes", () => {
     vi.stubGlobal("Element", FakeElement);
     const button = new FakeElement();
@@ -233,11 +242,18 @@ describe("Resultado del servidor separado del clic", () => {
     expect(mutationAction("/unknown", "/42", "post")).toBeUndefined();
     expect(mutationAction("/auth", "/check-token-restore-password", "post")).toBeUndefined();
   });
+  test("rumActions no importa @openobserve/browser-rum de forma estática y tolera llamarse sin registro", () => {
+    const source = readFileSync(resolve("app/_shared/utils/rumActions.ts"), "utf8");
+    expect(source).not.toMatch(/^\s*import\b.*@openobserve\/browser-rum/m);
+    registerRumInstance(null);
+    expect(() => trackSystemResult("/epps", "", "post", "success", 201)).not.toThrow();
+  });
   test("registra éxito, fallo y replay sin incluir cuerpos, nombres o IDs", () => {
-    vi.mocked(openobserveRum.addAction).mockClear();
+    const addAction = vi.fn();
+    registerRumInstance({ addAction });
     trackSystemResult("/epps", "", "post", "success", 201, true);
     trackSystemResult("/evidences", "/solution/123", "post", "error", 500);
-    expect(openobserveRum.addAction).toHaveBeenNthCalledWith(
+    expect(addAction).toHaveBeenNthCalledWith(
       1,
       "EPP · Guardar entrega · Confirmado por servidor",
       {
@@ -248,7 +264,7 @@ describe("Resultado del servidor separado del clic", () => {
         replayed: true,
       },
     );
-    expect(openobserveRum.addAction).toHaveBeenNthCalledWith(
+    expect(addAction).toHaveBeenNthCalledWith(
       2,
       "Hallazgos · Guardar cierre del hallazgo · Intento fallido",
       {
@@ -259,11 +275,15 @@ describe("Resultado del servidor separado del clic", () => {
         replayed: false,
       },
     );
+    registerRumInstance(null);
   });
   test("un fallo de telemetría no interrumpe la operación del usuario", () => {
-    vi.mocked(openobserveRum.addAction).mockImplementationOnce(() => {
-      throw new Error("RUM unavailable");
+    registerRumInstance({
+      addAction: () => {
+        throw new Error("RUM unavailable");
+      },
     });
     expect(() => trackSystemResult("/epps", "", "post", "success", 201)).not.toThrow();
+    registerRumInstance(null);
   });
 });

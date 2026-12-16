@@ -1,4 +1,4 @@
-import { ReactElement, Ref, forwardRef, useId, useState } from "react";
+import { useId, useState } from "react";
 
 import { Dialog } from "@mui/material";
 import { AppBar } from "@mui/material";
@@ -6,22 +6,12 @@ import { Toolbar } from "@mui/material";
 import { IconButton } from "@mui/material";
 import { Typography } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
-import { Slide } from "@mui/material";
-import { TransitionProps } from "@mui/material/transitions";
 
 import type { EvidenceRow } from "@interfaces";
+import SlideUpTransition from "@shared/components/SlideUpTransition";
 import DetailsEvidence from "./DetailsEvidence";
 import { SHARED_EVIDENCE_NAMES } from "../_lib/sharedEvidence";
 import { primaryAccentBorder, primarySoftBackground, primaryTextColor } from "../../../theme";
-
-export const Transition = forwardRef(function Transition(
-  props: TransitionProps & {
-    children: ReactElement;
-  },
-  ref: Ref<unknown>,
-) {
-  return <Slide direction="up" ref={ref} {...props} />;
-});
 
 interface Props {
   evidenceCurrent: EvidenceRow | null;
@@ -45,7 +35,7 @@ export default function EvidencePreview({
       fullScreen
       open={!!evidenceCurrent}
       onClose={() => handleClose(refreshData)}
-      slots={{ transition: Transition }}
+      slots={{ transition: SlideUpTransition }}
       transitionDuration={sharedTransition ? 0 : undefined}
       aria-labelledby={titleId}
       // Solo abierto: al cerrar, los nombres pasan a la tarjeta (un nombre

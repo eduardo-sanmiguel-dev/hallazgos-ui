@@ -84,9 +84,11 @@ export type { SubmitResult };
 const findPaginated = async (
   filters: FiltersEvidences,
   { page, limit, ...sort }: { page: number; limit: number } & SortQuery,
+  signal?: AbortSignal,
 ) => {
   const { data } = await api.get<{ data: EvidenceRow[]; count: number }>("", {
     params: { page, limit, ...sortQueryParams(sort), ...paramsFilter(filters) },
+    signal,
   });
   return data;
 };
@@ -95,7 +97,7 @@ const findPaginated = async (
  * Hallazgos abiertos o en progreso a cargo de `userId` (peak-end: el aviso de
  * cierre dice cuántos quedan). Sin avisos si falla: el cierre ya se guardó.
  */
-const countOpenAssigned = async (userId: number) => {
+const countOpenAssigned = async (userId: number, signal?: AbortSignal) => {
   const { data } = await api.get<{ count: number }>("", {
     ...QUIET,
     params: {
@@ -104,6 +106,7 @@ const countOpenAssigned = async (userId: number) => {
       responsibleIds: String(userId),
       statuses: [STATUS_OPEN, STATUS_IN_PROGRESS].join(","),
     },
+    signal,
   });
   return data.count;
 };

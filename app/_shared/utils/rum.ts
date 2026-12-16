@@ -1,6 +1,6 @@
 import { constants } from "@constants";
 import { contextualActionName, rumModule } from "./rumActionNames";
-import { isClickableControl, RUM_CONTROL_SELECTOR } from "./rumControls";
+import { isClickableControl, isTextEntryElement, RUM_CONTROL_SELECTOR } from "./rumControls";
 
 interface RumEventLike {
   type: string;
@@ -132,6 +132,7 @@ export const shouldSendRumEvent = (event: RumEventLike, context?: unknown) => {
   const target =
     released && pressTargets.has(released) ? pressTargets.get(released) : released?.target;
   const element = asElement(target);
+  if (event.action?.type === "click" && element && isTextEntryElement(element)) return false;
   const closest = element?.closest(RUM_CONTROL_SELECTOR);
   const control = closest && isClickableControl(closest) ? closest : null;
   if (event.action?.type === "click" && element && !control) return false;

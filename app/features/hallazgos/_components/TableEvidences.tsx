@@ -88,7 +88,7 @@ const columns = [
   "Tipo",
   "Zona",
   "Lugar",
-  "Processo",
+  "Proceso",
   "Creado por",
   "Responsables",
   "Estatus",
@@ -358,7 +358,15 @@ export default function TableEvidences({
                 const target = event.target as HTMLElement;
                 if (!event.currentTarget.contains(target)) return;
                 if (target.closest("button, a, input, [role='button']")) return;
-                if (window.getSelection()?.toString()) return;
+                const selection = window.getSelection();
+                if (
+                  selection &&
+                  selection.toString().trim() &&
+                  ((selection.anchorNode && event.currentTarget.contains(selection.anchorNode)) ||
+                    (selection.focusNode && event.currentTarget.contains(selection.focusNode)))
+                ) {
+                  return;
+                }
                 openDetails(row, event.currentTarget);
               }}
             >

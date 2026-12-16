@@ -10,7 +10,7 @@ import { TextField } from "@mui/material";
 import { Box } from "@mui/material";
 
 import { notify, isValidEmail } from "@shared/utils";
-import { AuthService } from "@services";
+import { AuthService } from "@services/auth.service";
 
 const FormRestorePassword = () => {
   const initialFocus = useInitialFocus<HTMLInputElement>();
@@ -58,11 +58,19 @@ const FormRestorePassword = () => {
       return;
     }
 
-    restoreMutation.mutate({ email, password, token });
+    restoreMutation.mutate({ email: emailClear, password: passwordClear, token });
   };
 
   return (
-    <Box sx={{ mt: 1 }}>
+    <Box
+      component="form"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void login();
+      }}
+      sx={{ mt: 1 }}
+    >
       <TextField
         margin="normal"
         fullWidth
@@ -91,10 +99,10 @@ const FormRestorePassword = () => {
         onChange={(e) => setPasswordConfirm(e.target.value)}
       />
       <Button
+        type="submit"
         fullWidth
         variant="contained"
         sx={{ mt: 3, mb: 2 }}
-        onClick={login}
         loading={isLoading}
         loadingPosition="start"
         disabled={isLoading}

@@ -17,13 +17,10 @@ interface Payload {
  * Colaboradores para selectores (EPP, ICS, CIAEL): solo id, código y nombre
  * (`view=options`). Con área, puesto, género y plantas eran ~800 KB.
  */
-const findAll = async ({
-  manufacturingPlantId,
-  positionId,
-  areaId,
-  name,
-  isActive,
-}: IFiltersEmployees) => {
+const findAll = async (
+  { manufacturingPlantId, positionId, areaId, name, isActive }: IFiltersEmployees,
+  signal?: AbortSignal,
+) => {
   const { data } = await api.get<EmployeeOption[]>("", {
     params: {
       view: "options",
@@ -33,23 +30,27 @@ const findAll = async ({
       ...(areaId && { areaId }),
       ...(isActive !== undefined && isActive !== "" && { isActive }),
     },
+    signal,
   });
   return data;
 };
 
-const findAllPaginated = async ({
-  page,
-  limit,
-  orderBy,
-  order,
-  ...filters
-}: Omit<IFiltersEmployees, "areaId" | "positionId"> & {
-  areaId?: string;
-  positionId?: string;
-  genreId?: string;
-  page: number;
-  limit: number;
-} & SortQuery) => {
+const findAllPaginated = async (
+  {
+    page,
+    limit,
+    orderBy,
+    order,
+    ...filters
+  }: Omit<IFiltersEmployees, "areaId" | "positionId"> & {
+    areaId?: string;
+    positionId?: string;
+    genreId?: string;
+    page: number;
+    limit: number;
+  } & SortQuery,
+  signal?: AbortSignal,
+) => {
   const { manufacturingPlantId, name, areaId, positionId, genreId, isActive } = filters;
   const { data } = await api.get<{ data: Employee[]; count: number }>("", {
     params: {
@@ -64,6 +65,7 @@ const findAllPaginated = async ({
       ...(genreId && { genreId }),
       ...(isActive && { isActive }),
     },
+    signal,
   });
   return data;
 };
@@ -78,13 +80,13 @@ const update = async (id: number, payload: Payload) => {
   return data;
 };
 
-const findOne = async (id: number) => {
-  const { data } = await api.get<Employee>(`/${id}`);
+const findOne = async (id: number, signal?: AbortSignal) => {
+  const { data } = await api.get<Employee>(`/${id}`, { signal });
   return data;
 };
 
-const catalogs = async () => {
-  const { data } = await api.get<CatalogEmployee>(`/catalogs`);
+const catalogs = async (signal?: AbortSignal) => {
+  const { data } = await api.get<CatalogEmployee>(`/catalogs`, { signal });
   return data;
 };
 
