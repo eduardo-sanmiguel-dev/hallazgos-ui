@@ -131,10 +131,9 @@ export default defineConfig(({ mode }) => {
           codeSplitting: {
             includeDependenciesRecursively: false,
             groups: [
-              {
-                name: "highcharts",
-                test: /[\\/]node_modules[\\/](?:highcharts[\\/]esm[\\/]highcharts\.src\.js|@highcharts[\\/])/,
-              },
+              // Highcharts se deja al grafo natural de Rolldown: forzar todos sus
+              // submódulos ESM en un solo grupo altera el orden de registro de
+              // clases (p. ej. indicators.src.js antes de la clase base).
               {
                 name: "fullcalendar",
                 test: /[\\/]node_modules[\\/]@fullcalendar[\\/]/,
