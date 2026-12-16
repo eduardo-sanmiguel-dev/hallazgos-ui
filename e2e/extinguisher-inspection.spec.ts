@@ -352,21 +352,23 @@ test.describe("Inspección de extintores", () => {
     await page.getByRole("button", { name: "Cerrar", exact: true }).click();
   });
 
+  // El aviso lo da axiosWrapper con el mensaje de la API, una sola vez.
   test("avisa si el equipo del QR no existe", async ({ page }) => {
     await fakeCamera(page, { qr: String(TEAM_ID) });
     await mockGet(
       page,
       `/emergency-teams/${TEAM_ID}`,
-      { message: "No encontrado" },
+      { message: "No se encontró el equipo de emergencia" },
       { status: 404 },
     );
     await page.goto("/extinguisher-inspection/form");
     const [plant] = await sessionPlants(page);
     await pickOption(page, "Planta", plant.name);
     await scan(page);
-    await expect(
-      toast(page, "No se pudo obtener el equipo de emergencia desde el QR"),
-    ).toBeVisible();
+    await expect(toast(page, "No se encontró el equipo de emergencia")).toHaveCount(1);
+    await expect(toast(page, "No se pudo obtener el equipo de emergencia desde el QR")).toHaveCount(
+      0,
+    );
   });
 
   test("sin planta no abre el escáner", async ({ page }) => {

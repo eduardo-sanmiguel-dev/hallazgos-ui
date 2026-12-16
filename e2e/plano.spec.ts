@@ -99,10 +99,10 @@ test.describe("Plano", () => {
 
     await expect
       .poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
-      .toBe(11577);
+      .toBe(2473);
 
     // El centro del plano es el centro del original (12396×17542), no del
-    // WebP (11577×16383): los puntos ya guardados no se desplazan.
+    // WebP reducido (2473×3500): los puntos ya guardados no se desplazan.
     const box = (await image.boundingBox())!;
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     const text = await page.getByText(/^Punto seleccionado: X \d+, Y \d+/).textContent();

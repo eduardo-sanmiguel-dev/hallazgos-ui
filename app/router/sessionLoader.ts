@@ -28,6 +28,11 @@ const applySessionUser = (user: User) => {
   getQueryClient().setQueryData(["current-user"], user);
 };
 
+// Ya se verificó la sesión con la API en esta carga de la página. Antes de
+// eso, el usuario del store viene del almacenamiento local (otra pestaña pudo
+// cerrar sesión y recargar esta): la primera verificación siempre bloquea.
+let verifiedThisPageLoad = false;
+
 // HttpOnly cookies stay with the browser. Nest validates identity and permissions.
 export async function sessionLoader({ request }: LoaderFunctionArgs) {
   const url = new URL(request.url);
@@ -74,7 +79,7 @@ export async function sessionLoader({ request }: LoaderFunctionArgs) {
   // SPA cada 60 s esperando la red (crítico en señal débil dentro de planta):
   // revalidamos en segundo plano y avisamos si la sesión caducó.
   const store = useUserSessionStore.getState();
-  if (url.pathname !== "/" && store.id > 0) {
+  if (verifiedThisPageLoad && url.pathname !== "/" && store.id > 0) {
     void fetchSession()
       .then((refreshed) => {
         if (!refreshed) {
@@ -93,6 +98,7 @@ export async function sessionLoader({ request }: LoaderFunctionArgs) {
 
   const user = await fetchSession();
   if (request.signal.aborted) return null;
+  verifiedThisPageLoad = true;
   if (!user) {
     store.resetSession();
     if (url.pathname !== "/") return redirect(loginPathFor(url.pathname, url.search));

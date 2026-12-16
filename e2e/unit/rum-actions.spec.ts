@@ -7,7 +7,12 @@ import {
   rumModule,
 } from "../../app/_shared/utils/rumActionNames";
 import { shouldSendRumEvent, trackPressTargets } from "../../app/_shared/utils/rum";
-import { registerRumInstance, trackSystemResult } from "../../app/_shared/utils/rumActions";
+import {
+  registerRumInstance,
+  trackRowsPerPageChange,
+  trackSortChange,
+  trackSystemResult,
+} from "../../app/_shared/utils/rumActions";
 import { TEXT_ENTRY_SELECTOR } from "../../app/_shared/utils/rumControls";
 
 describe("Nombres de acciones de RUM", () => {
@@ -284,6 +289,42 @@ describe("Resultado del servidor separado del clic", () => {
       },
     });
     expect(() => trackSystemResult("/epps", "", "post", "success", 201)).not.toThrow();
+    registerRumInstance(null);
+  });
+});
+
+describe("Acciones de tabla en el RUM (instancia registrada al iniciar)", () => {
+  test("filas por página y orden, con su contexto", () => {
+    const addAction = vi.fn();
+    registerRumInstance({ addAction });
+    trackRowsPerPageChange("users", 10, 25);
+    trackSortChange("zones", { orderBy: "name", order: "asc" }, { orderBy: "id", order: "desc" });
+    expect(addAction).toHaveBeenNthCalledWith(1, "filas_por_pagina", {
+      tabla: "users",
+      filas: "25",
+      anterior: "10",
+    });
+    expect(addAction).toHaveBeenNthCalledWith(2, "orden_tabla", {
+      tabla: "zones",
+      columna: "id",
+      direccion: "desc",
+      anterior: "name:asc",
+    });
+    registerRumInstance(null);
+  });
+
+  test("sin RUM o con fallo del monitoreo no afecta la tabla", () => {
+    registerRumInstance(null);
+    expect(() => trackRowsPerPageChange("users", 10, 25)).not.toThrow();
+    registerRumInstance({
+      addAction: () => {
+        throw new Error("RUM unavailable");
+      },
+    });
+    expect(() => trackRowsPerPageChange("users", 10, 25)).not.toThrow();
+    expect(() =>
+      trackSortChange("zones", { orderBy: "name", order: "asc" }, { orderBy: "id", order: "desc" }),
+    ).not.toThrow();
     registerRumInstance(null);
   });
 });

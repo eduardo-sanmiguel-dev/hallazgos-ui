@@ -134,6 +134,10 @@ export default defineConfig(({ mode }) => {
               // Highcharts se deja al grafo natural de Rolldown: forzar todos sus
               // submódulos ESM en un solo grupo altera el orden de registro de
               // clases (p. ej. indicators.src.js antes de la clase base).
+              // jsPDF, svg2pdf.js y html2canvas tampoco van en un grupo: sin sus
+              // dependencias quedaba un ciclo pdf-export <-> svg2pdf y, según el
+              // orden de carga, html2canvas llegaba sin inicializar ("s is not a
+              // function") y el PDF del mapa de calor fallaba. Ya son import() dinámicos.
               {
                 name: "fullcalendar",
                 test: /[\\/]node_modules[\\/]@fullcalendar[\\/]/,
@@ -141,10 +145,6 @@ export default defineConfig(({ mode }) => {
               {
                 name: "mui-x-date-pickers",
                 test: /[\\/]node_modules[\\/]@mui[\\/]x-date-pickers[\\/]/,
-              },
-              {
-                name: "pdf-export",
-                test: /[\\/]node_modules[\\/](?:jspdf|html2canvas|svg2pdf\.js)[\\/]/,
               },
             ],
           },

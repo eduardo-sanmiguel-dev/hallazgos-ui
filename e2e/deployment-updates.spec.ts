@@ -267,6 +267,25 @@ test("reconectar con la misma API no recarga y con otra API sí", async ({ page 
   );
 });
 
+test("volver a la pestaña con el WebSocket abierto no reconecta", async ({ page }) => {
+  let connections = 0;
+  await page.routeWebSocket(socketUrl, (socket) => {
+    connections++;
+    socket.send(JSON.stringify({ type: "api-version", version: "api-A" }));
+  });
+  await openApiClient(page);
+  await expect
+    .poll(() => page.evaluate((key) => sessionStorage.getItem(key), apiKey))
+    .toBe("api-A");
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pageshow"));
+  });
+  // Lo que tardaría una reconexión en llegar.
+  await page.waitForTimeout(500);
+  expect(connections).toBe(1);
+});
+
 test("recupera un deploy de API perdido al cerrarse el WebSocket", async ({ page }) => {
   let close: () => void = () => {};
   let connections = 0;

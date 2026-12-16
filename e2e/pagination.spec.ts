@@ -38,21 +38,6 @@ const optionLabels = async (page: Page) => {
   return labels.map((label) => label.trim());
 };
 
-/** Reemplaza addAction del RUM (window.O2_RUM) por un espía. */
-const spyRumActions = async (page: Page) => {
-  await page.evaluate(() => {
-    const w = window as unknown as {
-      O2_RUM: { addAction: (name: string, context?: object) => void };
-      __rumActions: { name: string; context?: object }[];
-    };
-    w.__rumActions = [];
-    w.O2_RUM.addAction = (name, context) => {
-      w.__rumActions.push({ name, context });
-    };
-  });
-  return () => page.evaluate(() => (window as unknown as { __rumActions: unknown[] }).__rumActions);
-};
-
 test.describe("Filas por página", () => {
   test("una lista grande empieza en 10 y no ofrece 5 ni Todos", async ({ page }) => {
     const errors = trackPageErrors(page);
@@ -72,21 +57,16 @@ test.describe("Filas por página", () => {
     expect(await optionLabels(page)).toEqual(["10", "25", "50", "Todos"]);
   });
 
-  test("recuerda la elección por tabla y la registra en el RUM", async ({ page }) => {
+  // El registro en el RUM (SDK cargado de forma diferida, solo en producción)
+  // lo cubre e2e/unit/rum-actions.spec.ts.
+  test("recuerda la elección por tabla", async ({ page }) => {
     const limits = trackListLimits(page, "/users");
     await page.goto("/users");
     await expect(rowsPerPageSelect(page)).toHaveText("10");
-    const rumActions = await spyRumActions(page);
 
     await pickRowsPerPage(page, "25");
     await expect(rowsPerPageSelect(page)).toHaveText("25");
     await expect.poll(() => limits.at(-1)).toBe(25);
-    expect(await rumActions()).toEqual([
-      {
-        name: "filas_por_pagina",
-        context: { tabla: "users", filas: "25", anterior: "10" },
-      },
-    ]);
 
     // Al volver, la primera consulta ya usa lo guardado (sin pedir 10 antes).
     limits.length = 0;

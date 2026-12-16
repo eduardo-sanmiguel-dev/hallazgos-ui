@@ -106,11 +106,14 @@ export function connectDeploymentUpdates(
     connection.onerror = () => connection.close();
   }
 
-  // Al volver a la pestaña o recuperar red, reconecta solo si el socket no está
-  // abierto ni conectándose (evita cerrar y reabrir en cada cambio de pestaña).
-  function resume() {
+  // Al volver a la pestaña reconecta solo si el socket no está abierto ni
+  // conectándose (evita cerrar y reabrir en cada cambio de pestaña). Al
+  // recuperar la red siempre: tras un corte el socket puede seguir "abierto"
+  // sin recibir nada, y una conexión nueva trae las versiones vigentes.
+  function resume(event?: Event) {
     if (stopped || updating || document.visibilityState === "hidden") return;
     if (
+      event?.type !== "online" &&
       socket &&
       (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)
     ) {

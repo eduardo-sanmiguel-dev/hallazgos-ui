@@ -71,7 +71,6 @@ export default function PageEnter({ children }: { children: ReactNode }) {
     const animated = new WeakSet<HTMLElement>();
     const cancels: (() => void)[] = [];
     let count = 0;
-    let rafId: number | null = null;
 
     // Anima las tarjetas que aún no han entrado, en su turno de la fila.
     const animateNew = () => {
@@ -84,21 +83,19 @@ export default function PageEnter({ children }: { children: ReactNode }) {
     animateNew();
 
     // Lo que se monta justo después (la tabla tras los filtros, la pantalla
-    // tras revisar el acceso) también entra; coalescido en rAF y solo si las
-    // mutaciones agregaron tarjetas (evita forced reflows repetidos).
+    // tras revisar el acceso) también entra, solo si las mutaciones agregaron
+    // tarjetas (evita forced reflows repetidos). Sin esperar un cuadro: el
+    // observador ya agrupa las mutaciones, y quien espera la entrada (el
+    // énfasis de lo recién guardado, los dígitos de los KPI) la busca un
+    // cuadro después de montar; diferida, ya no la encontraba corriendo.
     const observer = new MutationObserver((mutations) => {
-      if (rafId !== null || !hasCardMutations(mutations)) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        animateNew();
-      });
+      if (hasCardMutations(mutations)) animateNew();
     });
     observer.observe(root, { childList: true, subtree: true });
     const timeout = window.setTimeout(() => observer.disconnect(), WAIT_FOR_CARDS_MS);
     return () => {
       observer.disconnect();
       window.clearTimeout(timeout);
-      if (rafId !== null) window.cancelAnimationFrame(rafId);
       for (const cancel of cancels) cancel();
     };
   }, [animateRoute, pathname]);

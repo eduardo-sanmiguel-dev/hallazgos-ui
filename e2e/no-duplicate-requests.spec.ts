@@ -304,7 +304,9 @@ for (const route of LISTS_WITH_PLANT) {
   });
 }
 
-test("dashboard: las gráficas piden sus datos sin esperar al resumen, una vez cada una", async ({
+// Solo la gráfica de arriba del pliegue se precarga (sin esperar al resumen);
+// las de abajo se piden al acercarse a la vista. Ninguna se pide dos veces.
+test("dashboard: la gráfica de arriba se pide sin esperar al resumen; ninguna dos veces", async ({
   page,
 }) => {
   const charts =
@@ -325,12 +327,20 @@ test("dashboard: las gráficas piden sus datos sin esperar al resumen, una vez c
   const api = recordApiGets(page);
   await pickOption(page, "Planta", plant.name);
 
-  await expect.poll(() => api.count(charts)).toBe(9);
+  await expect.poll(() => api.count(/^\/dashboard\/areas-by-filters\?/)).toBe(1);
   expect(api.count(/^\/dashboard\/status-by-filters\?/)).toBe(1);
+  // Las de abajo esperan a que se vea la pantalla.
+  await page.waitForTimeout(500);
+  expect(api.count(charts)).toBe(1);
 
   release();
+  // Al bajar, cada gráfica pide sus datos; la precargada reutiliza los suyos.
+  for (let step = 0; step < 12; step++) {
+    await page.mouse.wheel(0, 900);
+    await page.waitForTimeout(150);
+  }
+  await expect.poll(() => api.count(charts)).toBeGreaterThan(1);
   await page.waitForTimeout(1500);
-  // Al montarse, las gráficas reutilizan lo que ya se pidió.
-  expect(api.count(charts)).toBe(9);
+  expect(api.count(/^\/dashboard\/areas-by-filters\?/)).toBe(1);
   expect(api.duplicates()).toEqual([]);
 });

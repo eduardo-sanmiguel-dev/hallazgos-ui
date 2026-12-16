@@ -115,6 +115,11 @@ interface Props {
   onCloseLinkedEvidence?: () => void;
   // Orden en la API (useTableSort): encabezados ordenables.
   sorting?: TableSortControl;
+  /**
+   * La lista se está recargando (la tabla sigue montada): lo recién guardado
+   * se enfatiza al terminar, con las filas nuevas.
+   */
+  updating?: boolean;
 }
 
 export default function TableEvidences({
@@ -127,6 +132,7 @@ export default function TableEvidences({
   countEvidence,
   openEvidenceId = 0,
   onCloseLinkedEvidence,
+  updating = false,
   sorting,
 }: Props) {
   const [evidenceCurrent, setEvidenceCurrent] = useState<EvidenceRow | null>(null);
@@ -150,6 +156,9 @@ export default function TableEvidences({
     LIST_PATH,
     rows.map((row) => row.id),
     {
+      // Tras una acción la tabla no se desmonta: se espera a que llegue la
+      // recarga para enfatizar (o avisar que ya no aparece).
+      ready: !updating,
       find: (id) => findEvidenceItem(Number(id)),
       onMissing: ([id]) =>
         toast.info(`El hallazgo #${id} ya no aparece con los filtros aplicados`, {

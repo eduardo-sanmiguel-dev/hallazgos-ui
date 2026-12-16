@@ -25,6 +25,17 @@ const EQUIPMENTS = [
 ];
 
 /** Dibuja un trazo sobre el canvas de firma. */
+/**
+ * Abre "Registrar entrega" y espera al diálogo: se descarga al abrirlo, y sin
+ * esperar el siguiente paso podía tocar los filtros de la página de abajo.
+ */
+const openRegister = async (page: Page) => {
+  await page.getByRole("button", { name: "Registrar entrega" }).click();
+  await expect(
+    page.getByRole("dialog").getByRole("heading", { name: "Registro de EPP" }),
+  ).toBeVisible();
+};
+
 const sign = async (page: Page, canvas: Locator) => {
   // El diálogo entra deslizándose: si se dibuja antes de que termine, el
   // trazo cae fuera del lienzo (antes no se notaba porque se aceptaba la
@@ -149,7 +160,7 @@ test.describe("EPP: entregas", () => {
     });
 
     await page.goto("/epp");
-    await page.getByRole("button", { name: "Registrar entrega" }).click();
+    await openRegister(page);
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByText("Registro de EPP")).toBeVisible();
     const [plant] = await sessionPlants(page);
@@ -233,13 +244,14 @@ test.describe("EPP: entregas", () => {
     await mockGet(page, "/equipments", EQUIPMENTS);
     await mockGet(page, "/employees", [{ id: 9801, code: 501, name: "E2E Colaborador" }]);
 
-    // 1.ª validación: falla la red. 2.ª: se retiene hasta liberarla.
+    // 1.ª validación y su reintento silencioso (microcortes de Wi-Fi, ver
+    // axiosWrapper): falla la red. La siguiente se retiene hasta liberarla.
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     let calls = 0;
     await page.route("**/api/v1/epps/validate-delivery-frequency**", async (route) => {
       calls++;
-      if (calls === 1) return route.abort("failed");
+      if (calls <= 2) return route.abort("failed");
       await held;
       await route.fulfill({
         json: { canDeliver: true, message: "El equipo puede ser entregado." },
@@ -247,7 +259,7 @@ test.describe("EPP: entregas", () => {
     });
 
     await page.goto("/epp");
-    await page.getByRole("button", { name: "Registrar entrega" }).click();
+    await openRegister(page);
     const dialog = page.getByRole("dialog");
     const [plant] = await sessionPlants(page);
     await pickOption(page, "Planta", plant.name);
@@ -269,7 +281,7 @@ test.describe("EPP: entregas", () => {
     release();
     await expect(quitar).toBeVisible();
     await expect(add).toBeEnabled();
-    expect(calls).toBe(2);
+    expect(calls).toBe(3);
     expect(errors).toEqual([]);
   });
 
@@ -285,7 +297,7 @@ test.describe("EPP: entregas", () => {
     });
 
     await page.goto("/epp");
-    await page.getByRole("button", { name: "Registrar entrega" }).click();
+    await openRegister(page);
     const dialog = page.getByRole("dialog");
     const equipmentsSection = dialog.getByRole("region", {
       name: "Equipos a entregar",
@@ -346,7 +358,7 @@ test.describe("EPP: entregas", () => {
   test("cerrar sin firmar no registra nada", async ({ page }) => {
     const writes = await captureWrites(page);
     await page.goto("/epp");
-    await page.getByRole("button", { name: "Registrar entrega" }).click();
+    await openRegister(page);
     const [plant] = await sessionPlants(page);
     await pickOption(page, "Planta", plant.name);
     await page.getByRole("dialog").getByRole("button", { name: "Cerrar" }).click();
@@ -738,7 +750,7 @@ test.describe("EPP: firma en celular", () => {
     await mockGet(page, "/equipments", EQUIPMENTS);
     await mockGet(page, "/employees", [{ id: 9801, code: 501, name: "E2E Colaborador" }]);
     await page.goto("/epp");
-    await page.getByRole("button", { name: "Registrar entrega" }).click();
+    await openRegister(page);
     const dialog = page.getByRole("dialog");
     const [plant] = await sessionPlants(page);
     await pickOption(page, "Planta", plant.name);
@@ -1017,7 +1029,7 @@ test("EPP: conserva el contenido hasta terminar el cierre tras un 201", async ({
   await mockGet(page, "/equipments", EQUIPMENTS);
   await mockGet(page, "/employees", [{ id: 9801, code: 501, name: "E2E Colaborador" }]);
   await page.goto("/epp");
-  await page.getByRole("button", { name: "Registrar entrega" }).click();
+  await openRegister(page);
   const dialog = page.getByRole("dialog");
   const [plant] = await sessionPlants(page);
   await pickOption(page, "Planta", plant.name);
@@ -1066,7 +1078,8 @@ test("EPP: conserva el contenido hasta terminar el cierre tras un 201", async ({
   });
   await expect.poll(() => attempts).toBe(2);
   await expect(save).toBeDisabled();
-  await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+  // Mientras se envía no se puede cancelar (FormActions lo deshabilita).
+  await expect(dialog.getByRole("button", { name: "Cancelar", exact: true })).toBeDisabled();
   await expect(preview).toBeVisible();
   releaseSave();
   await expect(dialog).toHaveCount(0);
@@ -1078,7 +1091,7 @@ test("EPP: conserva el contenido hasta terminar el cierre tras un 201", async ({
   ).toBe(false);
 
   // Otra entrega empieza vacía, después de terminar el cierre anterior.
-  await page.getByRole("button", { name: "Registrar entrega" }).click();
+  await openRegister(page);
   await expect(dialog.getByAltText("Firma del colaborador")).toHaveCount(0);
   await expect(dialog.getByRole("list", { name: "Equipos a entregar" })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Guardar entrega", exact: true })).toBeDisabled();

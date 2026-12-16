@@ -292,6 +292,7 @@ export default function HallazgosPage() {
                   openEvidenceId={linkedEvidenceId}
                   onCloseLinkedEvidence={() => setLinkedEvidenceId(0)}
                   sorting={sort}
+                  updating={isUpdating}
                 />
               </BoneSkeleton>
             </Box>
