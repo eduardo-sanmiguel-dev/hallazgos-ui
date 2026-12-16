@@ -44,6 +44,22 @@ interface Options<T> {
 
 const AUTOSAVE_MS = 800;
 
+/**
+ * ¿Proteger la pestaña ante cierre, recarga o actualización por deploy?
+ * Solo cuando el borrador está activo, no está en solo lectura y hay trabajo
+ * capturado en pantalla (mientras solo se ofrece un borrador previo,
+ * `hasContent` es falso y no pregunta).
+ */
+export const shouldGuardBeforeUnload = ({
+  form,
+  locked,
+  hasContent,
+}: {
+  form: string | null;
+  locked: boolean;
+  hasContent: boolean;
+}) => !!form && !locked && hasContent;
+
 // Errores después de los cuales el envío quizá llegó: el borrador queda en
 // solo lectura con la misma clave (ver docs/ux-componentes.md).
 const lockStateFor = (error: unknown): DraftLock["sendState"] | null => {
@@ -122,6 +138,7 @@ export function useFormDraft<T>({ form, content, hasContent, onRestore }: Option
       if (draft && (hasContentRef.current(toContent(draft)) || draft.sendState !== "none")) {
         setOfferRecord(draft);
       } else {
+        if (draft) void deleteDraft(userId, form);
         setReady(true);
       }
     });
@@ -174,8 +191,10 @@ export function useFormDraft<T>({ form, content, hasContent, onRestore }: Option
 
   // Recargar o cerrar la pestaña con algo capturado y editable: aviso nativo
   // (cubre los ~0.8 s antes del guardado y los navegadores sin borradores).
-  // No mientras se ofrece un borrador ni en solo lectura: ya está guardado.
-  useBeforeUnload(!!form && ready && !lock && hasContent(content));
+  // No mientras solo se ofrece un borrador ni en solo lectura: ya está guardado.
+  useBeforeUnload(
+    shouldGuardBeforeUnload({ form, locked: !!lock, hasContent: hasContent(content) }),
+  );
 
   /**
    * Guarda ya lo capturado, sin esperar al guardado automático (por ejemplo,
@@ -262,6 +281,7 @@ export function useFormDraft<T>({ form, content, hasContent, onRestore }: Option
       };
       if (form && userId) await deleteDraft(userId, form);
       reset();
+      setOfferRecord(null);
       setLock(null);
       return;
     }

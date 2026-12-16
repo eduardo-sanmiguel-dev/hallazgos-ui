@@ -60,6 +60,14 @@ import {
   parseQrToEmergencyTeamId,
 } from "./_lib/evaluation";
 import { QR_SCAN_INTERVAL_MS, QrReader, createQrReader } from "./_lib/qrReader";
+import {
+  InspectionFormState,
+  buildInspectionDraftFields,
+  discardLockedInspectionForm,
+  hasInspectionDraftContent,
+  inspectionDraftForm,
+  mergeRestoredInspectionDraft,
+} from "./_lib/inspectionDraft";
 import { EvaluationCard } from "./_components/EvaluationCard";
 import { EvaluationSummary } from "./_components/EvaluationSummary";
 import { CAMERA_PROMPT_HINT, cameraPermissionState } from "@shared/utils/cameraPermission";
@@ -187,12 +195,6 @@ const ExtinguisherInspectionFormPage = () => {
   // calcula en el render (antes se copiaba a un estado con un efecto, que
   // agregaba un render al abrir).
   const idCurrent = Number(searchParams.get("id") || 0);
-  const draft = useFormDraft({
-    form: idCurrent ? null : "extinguisher-inspection:new",
-    content: { fields: form, photo: null },
-    hasContent: ({ fields }) => fields.evaluations.length > 0,
-    onRestore: ({ fields }) => setForm(fields),
-  });
   const record = useEditRecord(
     "extinguisher-inspection",
     idCurrent,
@@ -204,14 +206,23 @@ const ExtinguisherInspectionFormPage = () => {
       });
     },
   );
+  const savedEvaluations = form.evaluations.filter((evaluation) => evaluation.saved);
+  const draftFields = buildInspectionDraftFields(form, idCurrent);
+  const draft = useFormDraft<InspectionFormState>({
+    form: inspectionDraftForm(idCurrent, record.status === "ready"),
+    content: { fields: draftFields, photo: null },
+    hasContent: ({ fields }) => hasInspectionDraftContent(fields, idCurrent, savedEvaluations),
+    onRestore: ({ fields }) =>
+      setForm((prev) => mergeRestoredInspectionDraft(prev, fields, idCurrent)),
+  });
 
   const saveMutation = useMutation({
     mutationFn: (payload: Parameters<typeof ExtinguisherInspectionsService.create>[0]) =>
       idCurrent
         ? ExtinguisherInspectionsService.update(idCurrent, payload)
         : ExtinguisherInspectionsService.create(payload, { idempotencyKey: draft.key() }),
-    onSuccess: (saved) => {
-      if (!idCurrent) void draft.settle();
+    onSuccess: async (saved) => {
+      await draft.settle();
       const [id] = savedRecordIds(saved, idCurrent);
       showEnding(endings.inspectionSaved(Number(id), form.evaluations.length, !idCurrent));
       // La lista la enfatiza al volver (change blindness).
@@ -652,7 +663,7 @@ const ExtinguisherInspectionFormPage = () => {
     };
 
     if (idCurrent) {
-      saveMutation.mutate(payload);
+      void draft.flush().then(() => saveMutation.mutate(payload));
       return;
     }
     void draft.markSending().then(() => saveMutation.mutate(payload));
@@ -681,7 +692,7 @@ const ExtinguisherInspectionFormPage = () => {
   const handleDiscardDraft = () => {
     void draft.discard().then((wasLocked) => {
       if (wasLocked) {
-        setForm({ manufacturingPlantId: "", evaluations: [] });
+        setForm((prev) => discardLockedInspectionForm(prev, idCurrent));
       }
     });
   };
@@ -760,7 +771,7 @@ const ExtinguisherInspectionFormPage = () => {
           }
         />
         <Stack spacing={3}>
-          {!idCurrent && (
+          {(draft.offer || draft.lock) && (
             <DraftNotice
               offer={draft.offer}
               lock={draft.lock}

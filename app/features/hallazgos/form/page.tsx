@@ -39,7 +39,7 @@ import { markJustSaved } from "@shared/utils/justSaved";
 import "./form.css";
 
 // Opción del selector de supervisor (GET /users/supervisors con zona).
-type ZoneSupervisor = Pick<User, "id" | "name" | "email">;
+type ZoneSupervisor = Pick<User, "id" | "name">;
 
 type EvidenceField =
   | "manufacturingPlantId"

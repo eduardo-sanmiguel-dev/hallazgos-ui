@@ -122,14 +122,14 @@ const remove = async (id: number) => {
 };
 
 /**
- * Supervisores de una zona de la planta (solo id, nombre y correo). Antes se
+ * Supervisores de una zona de la planta (solo id y nombre). Antes se
  * descargaban todos con sus zonas y procesos (~1.5 MB) para filtrar aquí.
  */
 const findZoneSupervisors = async (
   filters: { manufacturingPlantId: string; zoneId: string },
   signal?: AbortSignal,
 ) => {
-  const { data } = await api.get<Pick<User, "id" | "name" | "email">[]>("/supervisors", {
+  const { data } = await api.get<Pick<User, "id" | "name">[]>("/supervisors", {
     params: filters,
     signal,
   });
