@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, lazyPlugins, loadEnv } from "vite-plus";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
@@ -6,6 +8,11 @@ import babel from "@rolldown/plugin-babel";
 import manifest from "./app/manifest";
 import { SECURITY_HEADERS_FILE, securityHeaders } from "./scripts/csp.mjs";
 import { devLoginEnv } from "./scripts/dev-login.mjs";
+import {
+  SERVICE_WORKER_FILE,
+  buildServiceWorker,
+  serviceWorkerAssets,
+} from "./scripts/service-worker.mjs";
 import tsconfig from "./tsconfig.json";
 
 export default defineConfig(({ mode }) => {
@@ -91,6 +98,15 @@ export default defineConfig(({ mode }) => {
               }),
             ),
           });
+        },
+        // Service worker (scripts/service-worker.mjs): en writeBundle el bundle
+        // ya tiene todos los assets (JS, CSS y fuentes) con su nombre final.
+        writeBundle(options, bundle) {
+          if (!options.dir) return;
+          writeFileSync(
+            join(options.dir, SERVICE_WORKER_FILE),
+            buildServiceWorker({ version, assets: serviceWorkerAssets(Object.keys(bundle)) }),
+          );
         },
       },
     ]),

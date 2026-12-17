@@ -39,6 +39,7 @@ beforeAll(async () => {
   await mkdir(join(directory, "images"));
   await writeFile(join(directory, "images/plano-test.webp"), randomBytes(2048));
   await writeFile(join(directory, "manifest.webmanifest"), '{"name":"HADA"}');
+  await writeFile(join(directory, "sw.js"), "// service worker\n".repeat(100));
   await writeFile(
     join(directory, "deployment-version.json"),
     JSON.stringify({ version: "test-build" }),
@@ -117,6 +118,14 @@ test("la caché depende del archivo entregado, no de la URL pedida", async () =>
   expect(response.status).toBe(200);
   expect(await response.text()).toContain('id="root"');
   expect(response.headers.get("cache-control")).toBe("no-store");
+});
+test("el service worker nunca se guarda en caché HTTP (cada deploy lo cambia)", async () => {
+  const response = await fetch(`${origin}/sw.js`, { headers: { "If-None-Match": "*" } });
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.get("etag")).toBeNull();
+  expect(response.headers.get("content-type")).toContain("javascript");
+  await response.arrayBuffer();
 });
 test("el HTML y la versión del deploy no llevan validadores (siempre se descargan)", async () => {
   for (const path of ["/", "/deployment-version.json"]) {

@@ -393,3 +393,29 @@ test.describe("Hallazgos: respuesta inmediata al filtrar", () => {
     expect(errors).toEqual([]);
   });
 });
+
+// RUM: la lista de responsables del filtro se volvía a pedir igual al
+// regresar a la pestaña pasado 1 min (staleTime global). Es un catálogo: 5 min.
+test("los responsables del filtro no se vuelven a pedir al regresar a la pestaña", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.endsWith("/api/v1/users") && url.searchParams.get("view") === "options") {
+      requests.push(request.url());
+    }
+  });
+  await page.goto("/hallazgos");
+  await openFilters(page);
+  // Los responsables dependen de la planta elegida.
+  if (!requests.length) await pickOption(page, "Planta");
+  await expect.poll(() => requests.length).toBe(1);
+
+  await page.clock.fastForward("02:00");
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  // Antes del arreglo la segunda petición salía al instante; se da margen.
+  await page.waitForTimeout(1_000);
+  expect(requests).toHaveLength(1);
+});

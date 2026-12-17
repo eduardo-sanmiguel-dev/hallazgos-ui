@@ -6,6 +6,7 @@ import { realpath, stat } from "node:fs/promises";
 import { resolve, extname, relative, sep } from "node:path";
 import { readFile } from "node:fs/promises";
 import { SECURITY_HEADERS_FILE } from "./csp.mjs";
+import { SERVICE_WORKER_FILE } from "./service-worker.mjs";
 
 // Optional PM2 server; dist can also be served directly by Nginx.
 const root = await realpath(resolve(process.env.UI_DIST_DIR || "dist"));
@@ -41,8 +42,8 @@ const mime = {
 };
 // Caché en el navegador según el archivo:
 // - /assets/: nombre con hash (cambia con su contenido), 1 año sin revalidar.
-// - HTML (rutas de la SPA) y la versión del deploy: nunca, para que una pestaña
-//   vea el deploy nuevo en cuanto existe.
+// - HTML (rutas de la SPA), la versión del deploy y el service worker
+//   (/sw.js): nunca, para que una pestaña vea el deploy nuevo en cuanto existe.
 // - El resto de public/ (íconos, logos, planos, manifest) no lleva hash: 1 día,
 //   y 7 más entregando la copia guardada mientras se revalida en segundo plano
 //   (ETag/Last-Modified: si no cambió, 304 sin volver a descargarlo). Antes
@@ -50,7 +51,12 @@ const mime = {
 const NO_STORE = "no-store";
 const cacheControl = (pathname, file) => {
   if (pathname.startsWith("/assets/")) return "public, max-age=31536000, immutable";
-  if (extname(file) === ".html" || pathname === "/deployment-version.json") return NO_STORE;
+  if (
+    extname(file) === ".html" ||
+    pathname === "/deployment-version.json" ||
+    pathname === `/${SERVICE_WORKER_FILE}`
+  )
+    return NO_STORE;
   return "public, max-age=86400, stale-while-revalidate=604800";
 };
 // Validadores del archivo original (no del .br/.gz): cambian con cada deploy.

@@ -41,7 +41,7 @@ const redactEventUrls = (event: RumEventLike) => {
   if (event.error?.resource?.url) event.error.resource.url = redactUrl(event.error.resource.url);
 };
 
-interface NavigatorLike {
+export interface NavigatorLike {
   userAgent: string;
   webdriver?: boolean;
   userAgentData?: { brands?: { brand: string }[] };

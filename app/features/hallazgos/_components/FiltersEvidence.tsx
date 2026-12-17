@@ -21,7 +21,13 @@ import "dayjs/locale/es";
 import { usePathname, useRouter, useSearchParams } from "@shared/navigation";
 
 import { useUserSessionStore } from "@store";
-import { EMPTY_CATALOG, useDebouncedFilters, useMainTypes, useZones } from "@hooks";
+import {
+  CATALOG_STALE_TIME,
+  EMPTY_CATALOG,
+  useDebouncedFilters,
+  useMainTypes,
+  useZones,
+} from "@hooks";
 import SelectDefault from "@components/SelectDefault";
 import { SecondaryType, UserOption } from "@interfaces";
 import { UsersService } from "@services";
@@ -199,7 +205,11 @@ const FiltersEvidence = ({ filters, setFilters, count, sort }: Props) => {
   );
   const responsiblesQuery = useQuery<UserOption[]>({
     queryKey: catalogKeys.users(responsiblesScope),
-    queryFn: () => UsersService.findAll(responsiblesScope),
+    queryFn: ({ signal }) => UsersService.findAll(responsiblesScope, signal),
+    // Como los demás catálogos: sin esto se volvía a pedir la misma lista al
+    // remontar el panel (RUM: dos veces la misma petición en una sesión).
+    // Altas, cambios y bajas de usuarios invalidan la llave.
+    staleTime: CATALOG_STALE_TIME,
     enabled: !!responsiblesScope.manufacturingPlantId,
     placeholderData: keepPreviousData,
   });

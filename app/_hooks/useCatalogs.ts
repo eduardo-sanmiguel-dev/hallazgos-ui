@@ -15,7 +15,7 @@ import { catalogKeys, catalogParams } from "@shared/libs/catalogKeys";
 
 // Los catálogos cambian poco: se consideran frescos 5 min y se comparten
 // entre todas las pantallas (una sola petición por catálogo/filtro).
-const CATALOG_STALE_TIME = 5 * 60 * 1000;
+export const CATALOG_STALE_TIME = 5 * 60 * 1000;
 
 type ZonesFilters = Parameters<typeof ZonesService.findAll>[0];
 type ProcessesFilters = Parameters<typeof ProcessesService.findAll>[0];
