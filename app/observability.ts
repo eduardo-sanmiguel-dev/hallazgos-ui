@@ -3,7 +3,8 @@
 // dinámicamente en producción (ahorra ~180 KB en el bundle inicial de
 // desarrollo, bots o cargas con token) con VITE_OPENOBSERVE_* definidas y
 // fuera de una máquina local (además, nginx de logs.comportarte.com solo
-// acepta RUM de https://comportarte.com).
+// acepta RUM de https://comportarte.com). La grabación no enmascara lo que se
+// escribe: solo el dueño del proyecto consulta RUM.
 import { useUserSessionStore } from "@store";
 import { usePlantSelectionStore } from "@store/plantSelection.store";
 import {
