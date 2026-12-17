@@ -150,6 +150,23 @@ const pendingDraft = async (
   return requests;
 };
 
+/**
+ * Recarga, recupera el borrador y espera los catálogos que valida "Crear".
+ * Si "Crear" llegaba antes que alguno (máquina lenta, suite completa), el
+ * formulario pedía con razón esperar a que cargara, en otro campo, y la
+ * prueba no veía el aviso de "ya no está disponible".
+ */
+const reloadAndRecover = async (page: Page) => {
+  const catalogs = ["main-types", "zones", "processes"].map((resource) =>
+    page.waitForResponse((response) =>
+      new URL(response.url()).pathname.endsWith(`/api/v1/${resource}`),
+    ),
+  );
+  await page.reload();
+  await notice(page).getByRole("button", { name: "Recuperar" }).click();
+  await Promise.all(catalogs);
+};
+
 test.describe("Borrador de nuevo hallazgo", () => {
   for (const { resource, field } of [
     { resource: "zones", field: "zone" },
@@ -165,8 +182,7 @@ test.describe("Borrador de nuevo hallazgo", () => {
         (url) => url.pathname.endsWith(`/api/v1/${resource}`),
         (route) => route.fulfill({ json: [] }),
       );
-      await page.reload();
-      await notice(page).getByRole("button", { name: "Recuperar" }).click();
+      await reloadAndRecover(page);
       await createButton(page).click();
       await expect(page.locator(`[data-error-for="${field}"]`)).toContainText(
         "ya no está disponible",
@@ -193,8 +209,7 @@ test.describe("Borrador de nuevo hallazgo", () => {
         json: catalog.map((item: Record<string, unknown>) => ({ ...item, secondaryTypes: [] })),
       });
     });
-    await page.reload();
-    await notice(page).getByRole("button", { name: "Recuperar" }).click();
+    await reloadAndRecover(page);
     await expect(description(page)).toHaveValue(DESCRIPTION);
     await createButton(page).click();
     await expect(page.locator('[data-error-for="secondaryType"]')).toContainText(

@@ -37,6 +37,19 @@ export const openFilters = async (page: Page) => {
   if ((await toggle.getAttribute("aria-expanded")) === "false") {
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    // El panel se despliega con una transición (Collapse): un clic a media
+    // transición podía caer en un botón que todavía se movía y no hacer nada
+    // (p. ej. "Restablecer orden" en celular con la suite completa). Solo
+    // transiciones: un spinner o un esqueleto animan sin fin.
+    const panel = page.locator(`[id="${await toggle.getAttribute("aria-controls")}"]`);
+    await panel.evaluate((element) =>
+      Promise.all(
+        element
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation instanceof CSSTransition)
+          .map((animation) => animation.finished.catch(() => undefined)),
+      ),
+    );
   }
 };
 
