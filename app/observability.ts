@@ -66,9 +66,9 @@ if (
         ...common,
         applicationId: "comportarte-ui",
         sessionSampleRate: 100,
-        // 25 % de sesiones con entradas de formularios enmascaradas: evita
-        // saturar móviles con señal débil en planta y protege datos sensibles.
-        sessionReplaySampleRate: 25,
+        // 100 % de sesiones con entradas de formularios enmascaradas para que
+        // todas aparezcan en RUM → Sesiones protegiendo datos sensibles.
+        sessionReplaySampleRate: 100,
         defaultPrivacyLevel: "mask-user-input",
         trackUserInteractions: true,
         trackResources: true,
