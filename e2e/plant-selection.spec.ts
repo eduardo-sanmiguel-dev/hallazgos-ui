@@ -8,27 +8,51 @@ const plantField = (page: Page) => page.getByRole("combobox", { name: "Planta", 
 const plantValue = (page: Page) =>
   page.locator(".MuiAutocomplete-root", { has: plantField(page) }).locator(".MuiInputBase-root");
 
+/**
+ * Abre "Registrar entrega" y espera a que el diálogo termine de entrar. Entra
+ * deslizándose desde abajo: un desplegable abierto a media animación se
+ * cerraba al tocar la opción ("element was detached") y la prueba fallaba
+ * cuando la máquina iba lenta (suite completa en paralelo).
+ */
+const openRegister = async (page: Page) => {
+  await page.getByRole("button", { name: "Registrar entrega", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Registro de EPP" })).toBeVisible();
+  await dialog.evaluate((element) =>
+    Promise.all(
+      element
+        .getAnimations({ subtree: true })
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+};
+
+/** Cancela el registro y espera a que el diálogo salga del todo. */
+const cancelRegister = async (page: Page) => {
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+};
+
 test("la lista y el dialogo de EPP comparten la seleccion", async ({ page }) => {
   await page.goto("/epp");
   const plants = await sessionPlants(page);
   test.skip(plants.length < 2, "Requiere dos plantas asignadas");
   await pickOption(page, "Planta", plants[0].name);
-  await page.getByRole("button", { name: "Registrar entrega", exact: true }).click();
+  await openRegister(page);
   await expect(plantValue(page)).toContainText(plants[0].name);
   await pickOption(page, "Planta", plants[1].name);
-  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await cancelRegister(page);
   await openFilters(page);
   await expect(plantValue(page)).toContainText(plants[1].name);
   await page.reload();
   await openFilters(page);
   await expect(plantValue(page)).toContainText(plants[1].name);
   await pickOption(page, "Planta", plants[0].name);
-  await page.getByRole("button", { name: "Registrar entrega", exact: true }).click();
+  await openRegister(page);
   await expect(plantValue(page)).toContainText(plants[0].name);
-  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await cancelRegister(page);
   await pickOption(page, "Planta", plants[1].name);
-  await page.getByRole("button", { name: "Registrar entrega", exact: true }).click();
+  await openRegister(page);
   await expect(plantValue(page)).toContainText(plants[1].name);
 });
 
