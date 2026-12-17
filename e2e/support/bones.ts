@@ -914,7 +914,15 @@ export const BONE_TARGETS: BoneTarget[] = [
     prepare: async (page) => {
       const { pickOption, sessionPlants } = await import("./ui");
       const [plant] = await sessionPlants(page);
+      // Hasta que sale la consulta (detenida), el subtítulo es solo el
+      // periodo (un renglón); mientras se consulta, "… comparado con ▭",
+      // dos en celular como al final. Con la máquina lenta el esqueleto se
+      // medía antes y el contenido quedaba 20 px más abajo.
+      const requested = page.waitForRequest((request) =>
+        new URL(request.url()).pathname.endsWith("/api/v1/dashboard/status-by-filters"),
+      );
       await pickOption(page, "Planta", plant.name);
+      await requested;
     },
     ready: async (page) => {
       await page.getByRole("region", { name: "Indicadores del periodo" }).waitFor();
