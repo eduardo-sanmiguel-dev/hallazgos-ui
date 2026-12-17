@@ -5,7 +5,7 @@ import LegalPage, { LegalList as List, type LegalSection } from "@shared/compone
 // Página pública (sessionLoader no la protege): debe poder leerse antes de
 // iniciar sesión. Si cambia lo que la app recopila (p. ej. la grabación de
 // sesiones de observability.ts), hay que actualizar este texto y la fecha.
-const PRIVACY_UPDATED_AT = "22 de noviembre de 2026";
+const PRIVACY_UPDATED_AT = "17 de diciembre de 2026";
 
 const sections: LegalSection[] = [
   {
@@ -102,8 +102,9 @@ const sections: LegalSection[] = [
       <Typography variant="body1">
         Para encontrar y corregir errores, la plataforma registra las sesiones de uso: las
         interacciones, las llamadas al servidor y una grabación de lo que se muestra en pantalla,
-        incluido el texto visible. Estos registros se asocian a tu nombre y correo, se guardan en
-        servidores administrados por la plataforma y solo los consulta el equipo técnico.
+        incluido el texto visible y lo que escribes en los formularios. Estos registros se asocian a
+        tu nombre y correo, se guardan en servidores administrados por la plataforma y solo los
+        consulta el equipo técnico.
       </Typography>
     ),
   },

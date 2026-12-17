@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@mui/material";
 import { IconButton } from "@mui/material";
@@ -32,6 +32,12 @@ const LANDSCAPE_PHONE = "@media (orientation: landscape) and (max-height: 500px)
 // su tamaño en pantalla (con la densidad de píxeles del equipo), así que el
 // trazo queda exactamente bajo el dedo. Al cambiar de tamaño (girar el
 // teléfono) el lienzo se limpia: se avisa para volver a firmar.
+//
+// Solo cuenta el tamaño del lienzo, no el de la ventana: la librería limpiaba
+// con cualquier "resize" (en tablets y celulares la barra del navegador o el
+// teclado cambian el alto a media firma) y, con el dedo aún en el lienzo,
+// el siguiente movimiento tronaba en signature_pad ("reading 'push'", RUM).
+// Ese caso también quedó protegido en patches/signature_pad@2.3.2.patch.
 export default function DialogSignatureEpp({ open, setOpen, setSignature }: Props) {
   const sigCanvas = useRef<SignatureCanvas | null>(null);
   const isPortraitPhone = useMediaQuery("(orientation: portrait) and (max-width: 599.95px)");
@@ -45,16 +51,27 @@ export default function DialogSignatureEpp({ open, setOpen, setSignature }: Prop
     if (open) setHasStroke(false);
   }
 
-  // Al girar o cambiar el tamaño, la librería limpia el lienzo.
-  useEffect(() => {
-    if (!open) return;
-    const sync = () =>
-      requestAnimationFrame(() =>
-        setHasStroke(!!sigCanvas.current && !sigCanvas.current.isEmpty()),
-      );
-    window.addEventListener("resize", sync);
-    return () => window.removeEventListener("resize", sync);
-  }, [open]);
+  // Al montarse, la librería ya ajustó el lienzo; después solo se ajusta (y
+  // limpia) si cambia el tamaño del lienzo en pantalla.
+  const attachCanvas = (instance: SignatureCanvas | null) => {
+    sigCanvas.current = instance;
+    if (!instance) return;
+    const canvas = instance.getCanvas();
+    const measure = () => `${canvas.offsetWidth}x${canvas.offsetHeight}`;
+    let size = measure();
+    const observer = new ResizeObserver(() => {
+      const next = measure();
+      if (next === size) return;
+      size = next;
+      instance._resizeCanvas();
+      setHasStroke(false);
+    });
+    observer.observe(canvas);
+    return () => {
+      observer.disconnect();
+      sigCanvas.current = null;
+    };
+  };
 
   const handleClose = () => {
     setOpen(false);
@@ -139,7 +156,8 @@ export default function DialogSignatureEpp({ open, setOpen, setSignature }: Prop
           }}
         >
           <SignatureCanvas
-            ref={sigCanvas}
+            ref={attachCanvas}
+            clearOnResize={false}
             penColor="black"
             // Trazo más grueso que el de omisión (0.5–2.5 px): legible al
             // reducirse en la tabla y en el formato.

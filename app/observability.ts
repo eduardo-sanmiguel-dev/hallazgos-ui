@@ -66,10 +66,12 @@ if (
         ...common,
         applicationId: "comportarte-ui",
         sessionSampleRate: 100,
-        // 100 % de sesiones con entradas de formularios enmascaradas para que
-        // todas aparezcan en RUM → Sesiones protegiendo datos sensibles.
+        // 100 % de sesiones en RUM → Sesiones, sin ocultar lo que se escribe
+        // (con "mask-user-input" todo salía como ***; solo el dueño consulta
+        // RUM). El SDK oculta siempre, sin opción, los <input> type password,
+        // email y tel.
         sessionReplaySampleRate: 100,
-        defaultPrivacyLevel: "mask-user-input",
+        defaultPrivacyLevel: "allow",
         trackUserInteractions: true,
         trackResources: true,
         trackLongTasks: true,

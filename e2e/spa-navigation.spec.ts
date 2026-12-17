@@ -52,6 +52,8 @@ test("SPA: privacidad es pública y conserva sus metadatos", async ({ browser })
     for (const title of ["Datos sensibles", "Monitoreo y grabación de sesiones", "Tus derechos"]) {
       await expect(page.getByRole("heading", { level: 2, name: new RegExp(title) })).toBeVisible();
     }
+    // La grabación incluye lo escrito en los formularios.
+    await expect(page.getByText(/lo que escribes en los\s+formularios/)).toBeVisible();
 
     // Ida y vuelta desde el login, sin sesión y sin recargar la página.
     await page.getByRole("link", { name: "Ir al inicio" }).click();

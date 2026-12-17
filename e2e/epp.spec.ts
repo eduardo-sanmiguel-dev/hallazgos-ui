@@ -36,11 +36,12 @@ const openRegister = async (page: Page) => {
   ).toBeVisible();
 };
 
-const sign = async (page: Page, canvas: Locator) => {
-  // El diálogo entra deslizándose: si se dibuja antes de que termine, el
-  // trazo cae fuera del lienzo (antes no se notaba porque se aceptaba la
-  // firma vacía).
-  await canvas.evaluate((element) =>
+/**
+ * El diálogo entra deslizándose: si se dibuja antes de que termine, el trazo
+ * cae fuera del lienzo (antes no se notaba porque se aceptaba la firma vacía).
+ */
+const settle = (canvas: Locator) =>
+  canvas.evaluate((element) =>
     Promise.all(
       (element.closest(".MuiDialog-root") ?? document)
         .getAnimations({ subtree: true })
@@ -48,6 +49,9 @@ const sign = async (page: Page, canvas: Locator) => {
         .map((animation) => animation.finished.catch(() => undefined)),
     ),
   );
+
+const sign = async (page: Page, canvas: Locator) => {
+  await settle(canvas);
   const box = (await canvas.boundingBox())!;
   await page.mouse.move(box.x + 40, box.y + 40);
   await page.mouse.down();
@@ -932,6 +936,117 @@ test.describe("EPP: firma en celular", () => {
         ]);
       const saved = await signAndMeasure(page, [0.12, 0.27, 0.42, 0.57, 0.72, 0.87].map(zigzag));
       expect(saved.bytes).toBeLessThan(80_000);
+    });
+  });
+
+  /**
+   * Toque sintético sobre el lienzo, en proporciones (0–1). signature_pad 2
+   * escucha touchstart/touchmove/touchend en el canvas.
+   */
+  const touch = (
+    canvas: Locator,
+    type: "touchstart" | "touchmove" | "touchend",
+    points: [number, number][],
+  ) =>
+    canvas.evaluate(
+      (element, { type, points }) => {
+        const rect = element.getBoundingClientRect();
+        const touches = points.map(
+          ([x, y], identifier) =>
+            new Touch({
+              identifier,
+              target: element,
+              clientX: rect.left + x * rect.width,
+              clientY: rect.top + y * rect.height,
+            }),
+        );
+        const active = type === "touchend" ? [] : touches;
+        element.dispatchEvent(
+          new TouchEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            touches: active,
+            targetTouches: active,
+            changedTouches: touches,
+          }),
+        );
+      },
+      { type, points },
+    );
+
+  // RUM (tablet Android, /epp): el lienzo se limpiaba a media firma y el
+  // siguiente movimiento del dedo tronaba ("reading 'push'").
+  test("girar con el dedo en el lienzo no truena y el trazo sigue", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const { signature, canvas } = await openSignature(page);
+    await sign(page, canvas);
+    const save = signature.getByRole("button", { name: "Guardar" });
+    await expect(save).toBeEnabled();
+
+    await touch(canvas, "touchstart", [[0.2, 0.5]]);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(save).toBeDisabled();
+    await touch(canvas, "touchmove", [[0.4, 0.3]]);
+    await touch(canvas, "touchmove", [[0.6, 0.6]]);
+    await touch(canvas, "touchend", [[0.6, 0.6]]);
+
+    // Lo que se trazó después de girar cuenta como firma nueva.
+    await expect(save).toBeEnabled();
+    expect(errors).toEqual([]);
+  });
+
+  test("un toque que empieza con dos dedos no truena", async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const { signature, canvas } = await openSignature(page);
+    await settle(canvas);
+    await touch(canvas, "touchstart", [
+      [0.2, 0.5],
+      [0.5, 0.5],
+    ]);
+    await touch(canvas, "touchmove", [[0.3, 0.4]]);
+    await touch(canvas, "touchmove", [[0.5, 0.6]]);
+    await touch(canvas, "touchend", [[0.5, 0.6]]);
+
+    await expect(signature.getByRole("button", { name: "Guardar" })).toBeEnabled();
+    expect(errors).toEqual([]);
+  });
+
+  test.describe("tablet en vertical", () => {
+    test.use({ viewport: { width: 889, height: 1206 } });
+
+    // RUM: el alto de la ventana cambió (1206 → 810 px) con el dedo en el
+    // lienzo. El lienzo mide lo mismo (320 px de alto), pero se borraba la
+    // firma de todos modos y el siguiente movimiento tronaba.
+    test("si solo cambia el alto de la ventana, la firma se conserva", async ({ page }) => {
+      const errors = trackPageErrors(page);
+      const { signature, canvas } = await openSignature(page);
+      await sign(page, canvas);
+      const save = signature.getByRole("button", { name: "Guardar" });
+      await expect(save).toBeEnabled();
+      const before = (await canvas.boundingBox())!;
+
+      await touch(canvas, "touchstart", [[0.2, 0.7]]);
+      await page.setViewportSize({ width: 889, height: 810 });
+      await touch(canvas, "touchmove", [[0.4, 0.8]]);
+      await touch(canvas, "touchmove", [[0.6, 0.75]]);
+      await touch(canvas, "touchend", [[0.6, 0.75]]);
+
+      const after = (await canvas.boundingBox())!;
+      expect(after.width).toBe(before.width);
+      expect(after.height).toBe(before.height);
+      await expect(save).toBeEnabled();
+      // El trazo hecho antes con el mouse sigue en el lienzo: no se limpió.
+      // sign() empieza en (40, 40) px.
+      const inkAtStart = await canvas.evaluate((element: HTMLCanvasElement) => {
+        const ratio = element.width / element.getBoundingClientRect().width;
+        const side = Math.round(6 * ratio);
+        const { data } = element
+          .getContext("2d")!
+          .getImageData(Math.round(37 * ratio), Math.round(37 * ratio), side, side);
+        return data.some((value, index) => index % 4 === 3 && value > 0);
+      });
+      expect(inkAtStart).toBe(true);
+      expect(errors).toEqual([]);
     });
   });
 
