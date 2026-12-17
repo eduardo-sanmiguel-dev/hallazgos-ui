@@ -2057,7 +2057,7 @@ test.describe("Hallazgos: lanzar la foto cierra el visor", () => {
       const errors = trackPageErrors(page);
       await trackFlings(page);
       await openPhoto(page);
-      await touchDrag(page, { x: 195, y: 420 }, { x: 198, y: 420 + dy });
+      await touchDrag(page, { x: 195, y: 420 }, { x: 198, y: 420 + dy }, { frameMs: 16 });
 
       await expect(viewer(page)).toHaveCount(0);
       const [exit] = await flings(page);
@@ -2099,7 +2099,7 @@ test.describe("Hallazgos: lanzar la foto cierra el visor", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await trackFlings(page);
     await openPhoto(page);
-    await touchDrag(page, { x: 195, y: 420 }, { x: 198, y: 540 });
+    await touchDrag(page, { x: 195, y: 420 }, { x: 198, y: 540 }, { frameMs: 16 });
     await expect(viewer(page)).toHaveCount(0);
     expect(await flings(page)).toEqual([]);
   });

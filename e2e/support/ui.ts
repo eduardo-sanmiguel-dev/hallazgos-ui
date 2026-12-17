@@ -398,22 +398,36 @@ export const touchDrag = async (
   page: Page,
   from: { x: number; y: number },
   to: { x: number; y: number },
-  { steps = 6, stepMs = 0, holdMs = 0 } = {},
+  { steps = 6, stepMs = 0, holdMs = 0, frameMs = 0 } = {},
 ) => {
   const cdp = await page.context().newCDPSession(page);
   const at = (x: number, y: number) => [{ x: Math.round(x), y: Math.round(y) }];
+  // Con frameMs, cada evento lleva su marca de tiempo (event.timeStamp) a
+  // ritmo fijo: la velocidad del gesto no depende de lo que tarde la máquina
+  // (con la suite completa, un "lanzar" salía lento y la foto no se cerraba).
+  const start = Date.now() / 1000;
+  const time = (index: number) => (frameMs ? { timestamp: start + (index * frameMs) / 1000 } : {});
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: at(from.x, from.y),
+    ...time(0),
   });
   for (let step = 1; step <= steps; step++) {
     const x = from.x + ((to.x - from.x) * step) / steps;
     const y = from.y + ((to.y - from.y) * step) / steps;
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(x, y) });
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: at(x, y),
+      ...time(step),
+    });
     if (stepMs) await page.waitForTimeout(stepMs);
   }
   if (holdMs) await page.waitForTimeout(holdMs);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+    ...time(steps + 1),
+  });
   await cdp.detach();
 };
 
